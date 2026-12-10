@@ -3,13 +3,27 @@
 Scope: Tasks 1-3 in openpdfstudio/tasks/ (overview-tc-tw.md), in support of openpdfstudio/patches.md section 1, openpdfstudio/README.md and C:\Projects\open-pdf-studio\tasks\roadmap.md ("Patched PDFium", epic 035).
 Branch: openpdfstudio/8100
 
+## Summary
+
+- Task 1 (local Docker test build): done, 2df7ed08a, 1 review round.
+- Task 2 (write Tc and Tw): done, patch f476d5c3a, 1 review round; fork notes in 386edf94f.
+- Task 3 (record the patch in patches.md): done, b3c71a86d, 1 review round.
+
+Open items for the owner:
+
+- Task 1 assumptions: the image also installs the da_DK.UTF-8 locale (one embedder test crashed without it), and format mode treats git-clang-format exit 1 as success.
+- Task 2 ruling: the unconditional "0 Tc 0 Tw 100 Tz 0 Ts" reset stays; the two save-size tests were updated to 5017 and 4467 (measured on Linux) in the patch commit. The full embedder suite passed with no other test affected.
+- Open low findings: task 1 F1 (format mode also accepts exit 1 from a Python crash, test.sh), task 1 F2 (a 124-character line in building.md), task 3 F1 (proposal wording left in "The change" in patches.md).
+- Task 1's owner removed three stray lines from another project from the notes before committing; the owner's own notes are intact.
+- All commits are pushed to origin/openpdfstudio/8100.
+
 ## Progress
 
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
 | 1 | done | 2df7ed08a | 1 |
 | 2 | done | f476d5c3a | 1 |
-| 3 | in progress | | |
+| 3 | done | b3c71a86d | 1 |
 
 ## Task 1
 
