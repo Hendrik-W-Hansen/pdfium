@@ -3,7 +3,7 @@ id: 3
 title: Record the patch in the fork notes
 epic: openpdfstudio/patches.md (section 1)
 depends_on: [2]
-status: todo
+status: done
 ---
 
 # 3 Record the patch in the fork notes
@@ -105,19 +105,19 @@ fork-file commit.
 
 ## Acceptance criteria
 
-- [ ] Section 1 of `openpdfstudio/patches.md` names the patch commit by its short hash and date and says it is not
+- [x] Section 1 of `openpdfstudio/patches.md` names the patch commit by its short hash and date and says it is not
       offered upstream.
-- [ ] "The change" describes both parts (`Tc`/`Tw` in `ProcessText`; `0 Tc 0 Tw 100 Tz 0 Ts` in
+- [x] "The change" describes both parts (`Tc`/`Tw` in `ProcessText`; `0 Tc 0 Tw 100 Tz 0 Ts` in
       `ProcessDefaultGraphics`) with the reason for the reset.
-- [ ] "Tests" names the four unit tests and the `test.sh` commands.
-- [ ] "Commit message" is identical to the patch commit's message body (without the attribution line).
-- [ ] "What the generator already keeps" and "Not needed" no longer say that `Tz` and `Ts` need nothing at all; they
+- [x] "Tests" names the four unit tests and the `test.sh` commands.
+- [x] "Commit message" is identical to the patch commit's message body (without the attribution line).
+- [x] "What the generator already keeps" and "Not needed" no longer say that `Tz` and `Ts` need nothing at all; they
       point to the reset.
-- [ ] Section 2 and the other fork files are unchanged.
-- [ ] When the worker finishes, the change is uncommitted, `git status --short` shows changes only under
+- [x] Section 2 and the other fork files are unchanged.
+- [x] When the worker finishes, the change is uncommitted, `git status --short` shows changes only under
       `openpdfstudio/` and the only changed file outside `openpdfstudio/tasks/` is `openpdfstudio/patches.md`; the
       worker made no commit and no push.
-- [ ] Build and tests pass: no code changed in this task, so nothing to build; `git log --oneline
+- [x] Build and tests pass: no code changed in this task, so nothing to build; `git log --oneline
       upstream/chromium/8100..HEAD` shows the fork-notes commit, task 1's commit and the patch commit in that order
       (only fork-file commits between them).
 
@@ -127,3 +127,46 @@ fork-file commit.
 - The app's `tasks/roadmap.md` and anything in `C:\Projects\open-pdf-studio` (app epic 035).
 - Offering the patch upstream, filing a bug; committing and pushing (done by the run, D4); pushing to `upstream`
   (never).
+
+## What was done
+
+Only `openpdfstudio/patches.md` changed (plus the notes file); no code, no build. The patch commit named is
+`f476d5c3a Write Tc and Tw when generating text object content`; the history from `upstream/chromium/8100` is
+`ace16a13c` (fork notes), `90e757735` (task plan), `2df7ed08a` (adds `openpdfstudio/test.sh`), `f476d5c3a` (patch),
+`386edf94f` (task 2 record), so only fork-file commits lie between them.
+
+- Header: "Updated on 2026-12-10 when patch 1 was committed."
+- Section 1: a status paragraph under the heading (commit `f476d5c3a`, 2026-12-10, with unit tests, not offered
+  upstream; the app side is app epic 035).
+- "What the generator already keeps": the `Tz` and `Ts` bullets say they are kept only if the stream starts with
+  `100 Tz` / `0 Ts`, which the patch ensures.
+- "The change": a paragraph and snippet for the stream-start reset in `ProcessDefaultGraphics` (the committed
+  statement), the reason, and that `ProcessPageObjects` is unchanged. "Scope" now names both the per-object `q ... Q`
+  and the reset; a new point "Text state left for later streams" records the unfixed case.
+- "Tests": the four unit tests by name, the two `test.sh` commands, and a note on the two embedder saved-size changes
+  (5017/4467) made in the patch commit. The embedder-test sentence and the "In the app" bullet are kept.
+- "Commit message (PDFium style)": the commit's actual message without the attribution line; the `Bug:` sentence is
+  kept.
+- "Not needed": `TJ` kerning needs nothing; `Tz` and `Ts` need no writing of their own, but the stream-start reset of
+  patch 1 keeps them right.
+- Section 2 and the other fork files are unchanged.
+
+## Deviations
+
+- Plan step 7 says "both body paragraphs", but the commit message has three (the third explains the two updated
+  embedder sizes, from task 2's owner ruling). All three are copied, as the acceptance criterion asks for an identical
+  message.
+- The "Tests" section also notes the two embedder saved-size changes, which the plan did not ask for; they are part of
+  the patch commit and its message.
+
+## Review
+
+One review round. All acceptance criteria met; the commit message was checked by diff against
+`git log -1 --format=%B f476d5c3a`. One low finding (F1) left open, see below.
+
+## Open items
+
+- F1 (low): some proposal wording remains in "The change" of `openpdfstudio/patches.md` (for example "In
+  `ProcessText`, after the `Tr` line (:1000), write ..." and "Points to check while writing it:", with "Confirm with a
+  text object that has a scaled `Tm` ..."). It could be put in the past tense ("Points checked:"), noting that
+  `TextStateRoundTrip` confirms the units. The plan did not ask for it; optional.
