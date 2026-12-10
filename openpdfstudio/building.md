@@ -1,0 +1,67 @@
+# Building and packaging the patched PDFium
+
+Written on 2026-12-10. Nothing here has been run yet; epic 035 in the app does it and records the results (how long
+a build takes, the package's place, the checks).
+
+## How the app gets PDFium today
+
+`OpenPdfStudio.Core.csproj` references only `PDFiumCore` 157.0.8100 (the C# bindings). `PDFiumCore` depends on
+`bblanchon.PDFium.Win32`, `.Linux` and `.macOS` 157.0.8100 (a minimum version, not an exact pin), which carry the
+native binaries built by [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) from
+`chromium/8100`. NuGet copies `runtimes/win-x64/native/pdfium.dll` into the build and publish output; the installer
+and the MSIX take it from there.
+
+## Build: a fork of pdfium-binaries that checks out this repository
+
+pdfium-binaries (MIT) already builds PDFium for every platform in GitHub Actions. Fork it on GitHub (public, so the
+macOS runners are free) and change two things:
+
+1. **Check out this fork instead of Google's PDFium.** `steps/02-checkout.sh` runs
+   `gclient config --unmanaged https://pdfium.googlesource.com/pdfium.git` and
+   `gclient sync -r "origin/${PDFium_BRANCH}" --no-history --shallow`. Point the URL at
+   `https://github.com/Hendrik-W-Hansen/pdfium.git` and pass `openpdfstudio/8100` as the workflow's `branch` input.
+   PDFium's `DEPS` still fetches its dependencies (build tools, FreeType, …) from Google, so nothing else moves.
+   Our patches are then in this repository's history, not in a patch file; pdfium-binaries' own patches in
+   `patches/` (shared library, public headers, Windows resources) still apply on top, as for the stock build.
+2. **Build only what the app ships.** Trim `.github/workflows/build-all.yml` to `win-x64` now (runner
+   `windows-2022`), and `linux-x64` and `mac-arm64` when the app goes to macOS and Linux (app epic 034). Keep
+   `enable_v8` false: no V8 and no XFA, as in the stock package. Turn off `trigger.yml` (the weekly build of the
+   newest release); keep `patch.yml` (it shows when pdfium-binaries' own patches stop applying).
+
+Run "Build one" (`build-one.yml`) with `target_os` `win`, `target_cpu` `x64`, `branch` `openpdfstudio/8100` and a
+`version` such as `157.0.8100.1` (the last number counts our builds). The Windows build stamps that version into
+`pdfium.dll` (`patches/win/resources.rc`), so the app can check which binary it loaded.
+
+The alternative, keeping our change as a patch file in the pdfium-binaries fork (`patches/openpdfstudio/*.patch`
+plus an `apply_patch` line in `steps/03-patch.sh`), also works, but then every update means editing diff files
+instead of a `git rebase` here.
+
+### Local build (only when needed)
+
+`build.sh` in pdfium-binaries builds one target locally, and PDFium's own `docs/getting-started.md` describes a plain
+build. Both need depot_tools, a `gclient sync` of many GB and Clang. On Windows, `DEPOT_TOOLS_WIN_TOOLCHAIN=0` uses
+the local Visual Studio install. For working on a patch, the unit tests are the fastest check:
+`pdfium_unittests --gtest_filter=CPDFPageContentGeneratorTest.*`.
+
+## Package
+
+Copy `nuget/bblanchon.PDFium.Win32.nuspec` in the pdfium-binaries fork to our own id, for example
+`OpenPdfStudio.PDFium.Win32`, with only `win-x64`: `pdfium-win-x64/bin/pdfium.dll` →
+`runtimes/win-x64/native/pdfium.dll`. Add `.Linux` and `.macOS` with app epic 034. Where the package is hosted is
+the owner's choice (a local feed folder in the app repository, GitHub Packages or nuget.org); see the app's
+`tasks/roadmap.md`, "Patched PDFium".
+
+## Use in the app
+
+- Keep `PDFiumCore` at the version that matches the branch (157.0.8100 for `openpdfstudio/8100`).
+- Exclude the stock binaries and reference ours, in `OpenPdfStudio.Core.csproj`:
+
+  ```xml
+  <PackageReference Include="bblanchon.PDFium.Win32" Version="157.0.8100" ExcludeAssets="all" />
+  <PackageReference Include="OpenPdfStudio.PDFium.Win32" Version="157.0.8100.1" />
+  ```
+
+  Two packages that both carry `runtimes/win-x64/native/pdfium.dll` conflict, so the exclusion is required. Check
+  that it also holds for the projects that get PDFium through `OpenPdfStudio.Core` (the app and both test projects),
+  in `bin` and in the publish output, for example with a test that reads the loaded `pdfium.dll`'s file version.
+- Update `THIRD-PARTY-NOTICES.md` and `installer/dependency-inventory.txt`: a modified PDFium, built from this fork.
