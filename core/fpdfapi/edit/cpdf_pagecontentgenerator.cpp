@@ -905,11 +905,17 @@ void CPDF_PageContentGenerator::ProcessGraphics(fxcrt::ostringstream* buf,
   *buf << "/" << PDF_NameEncode(name) << " gs ";
 }
 
+// Writes the default graphics state at the start of a regenerated stream.
+// Also resets the character spacing, word spacing, horizontal scaling and
+// text rise, because an earlier content stream may have left them set, and
+// the text matrix written by ProcessText() already includes the horizontal
+// scaling and the text rise.
 void CPDF_PageContentGenerator::ProcessDefaultGraphics(
     fxcrt::ostringstream* buf) {
   *buf << "0 0 0 RG 0 0 0 rg 1 w "
        << static_cast<int>(CFX_GraphStateData::LineCap::kButt) << " J "
-       << static_cast<int>(CFX_GraphStateData::LineJoin::kMiter) << " j\n";
+       << static_cast<int>(CFX_GraphStateData::LineJoin::kMiter) << " j "
+       << "0 Tc 0 Tw 100 Tz 0 Ts\n";
   default_graphics_name_ = GetOrCreateDefaultGraphics();
   *buf << "/" << PDF_NameEncode(default_graphics_name_) << " gs ";
 }
@@ -940,6 +946,8 @@ ByteString CPDF_PageContentGenerator::GetOrCreateDefaultGraphics() const {
 // Tm sets the text matrix (allows positioning and transforming text).
 // Tf sets the font name (from Font in Resources) and font size.
 // Tr sets the text rendering mode.
+// Tc sets the character spacing.
+// Tw sets the word spacing.
 // TJ sets the actual text, <####...> is used when specifying charcodes.
 void CPDF_PageContentGenerator::ProcessText(fxcrt::ostringstream* buf,
                                             CPDF_TextObject* pTextObj) {
@@ -998,6 +1006,14 @@ void CPDF_PageContentGenerator::ProcessText(fxcrt::ostringstream* buf,
   *buf << "/" << PDF_NameEncode(dict_name) << " ";
   WriteFloat(*buf, pTextObj->GetFontSize()) << " Tf ";
   *buf << static_cast<int>(pTextObj->GetTextRenderMode()) << " Tr ";
+  const float char_space = pTextObj->text_state().GetCharSpace();
+  if (char_space != 0) {
+    WriteFloat(*buf, char_space) << " Tc ";
+  }
+  const float word_space = pTextObj->text_state().GetWordSpace();
+  if (word_space != 0) {
+    WriteFloat(*buf, word_space) << " Tw ";
+  }
 
   *buf << "[";
   ByteString text;
