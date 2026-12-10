@@ -13,7 +13,7 @@ Open items for the owner:
 
 - Task 1 assumptions: the image also installs the da_DK.UTF-8 locale (one embedder test crashed without it), and format mode treats git-clang-format exit 1 as success.
 - Task 2 ruling: the unconditional "0 Tc 0 Tw 100 Tz 0 Ts" reset stays; the two save-size tests were updated to 5017 and 4467 (measured on Linux) in the patch commit. The full embedder suite passed with no other test affected.
-- Open low findings: task 1 F1 (format mode also accepts exit 1 from a Python crash, test.sh), task 1 F2 (a 124-character line in building.md), task 3 F1 (proposal wording left in "The change" in patches.md).
+- Open low findings (all fixed after the run, on 2026-12-10): task 1 F1 (format mode also accepts exit 1 from a Python crash, test.sh), task 1 F2 (a 124-character line in building.md), task 3 F1 (proposal wording left in "The change" in patches.md).
 - Task 1's owner removed three stray lines from another project from the notes before committing; the owner's own notes are intact.
 - All commits are pushed to origin/openpdfstudio/8100.
 
@@ -31,8 +31,8 @@ Open items for the owner:
 - [note] Where to start: for this task, "uncommitted changes" means only changes to openpdfstudio/test.sh, openpdfstudio/building.md or openpdfstudio/README.md. The notes file and other files under openpdfstudio/tasks/ are not this task's work, so with none of those three changed and no review files, go to step 1.
 - [assumption] Added `locales` and `locale-gen da_DK.UTF-8` to the image: the embedder test FPDFTransformEmbedderTest.TransFormWithClipAndSaveWithLocale crashed (exit 133) without that locale. The first run (before the fix) took 16:19-16:24; baseline from the rerun is all passing.
 - [assumption] The format mode maps git-clang-format's exit code 1 (it changed lines) to exit 0; only 2 and above fail, so step 8's "exit 0" holds.
-- [open low] F1: format mode accepts git-clang-format exit 1 even when it is a Python crash (openpdfstudio/test.sh)
-- [open low] F2: edited line in "Local build (only when needed)" is 124 characters, over 120 (openpdfstudio/building.md)
+- [note] Was open low: F1: format mode accepts git-clang-format exit 1 even when it is a Python crash (openpdfstudio/test.sh) (fixed on 2026-12-10 after the run: exit 1 with a Python traceback on stderr now fails)
+- [note] Was open low: F2: edited line in "Local build (only when needed)" is 124 characters, over 120 (openpdfstudio/building.md) (fixed on 2026-12-10 after the run)
 - [note] Recorded, awaiting commit.
 - [note] Orchestrator: task 1's owner reported removing "three stray lines from another project" from this section before committing; the owner's three [note] lines for tasks 1-3 were checked afterwards and are intact.
 
@@ -52,5 +52,5 @@ Open items for the owner:
 
 - [note] Where to start: for this task, "uncommitted changes" means only a change to openpdfstudio/patches.md. The notes file and other files under openpdfstudio/tasks/ are not this task's work, so with patches.md unchanged and no review files, go to step 1.
 - [note] Patch commit hash used in patches.md: f476d5c3a (history checked: ace16a13c, 2df7ed08a adds test.sh, f476d5c3a).
-- [open low] F1: proposal wording left in "The change" ("write the two operators ...", "Points to check while writing it") (openpdfstudio/patches.md)
+- [note] Was open low: F1: proposal wording left in "The change" ("write the two operators ...", "Points to check while writing it") (openpdfstudio/patches.md) (fixed on 2026-12-10 after the run: reworded as what the patch does)
 - [note] Recorded, awaiting commit.
