@@ -3,7 +3,7 @@ id: 1
 title: Local Docker build and test run
 epic: openpdfstudio/patches.md (section 1)
 depends_on: []
-status: todo
+status: done
 ---
 
 # 1 Local Docker build and test run
@@ -245,27 +245,27 @@ fail on the unpatched branch. The task also updates the fork's README to say tha
 
 ## Acceptance criteria
 
-- [ ] `openpdfstudio/test.sh` exists with LF line endings, is not staged (`git diff --cached --name-only` prints
+- [x] `openpdfstudio/test.sh` exists with LF line endings, is not staged (`git diff --cached --name-only` prints
       nothing), and has the four modes of the plan.
-- [ ] Every host-mode run of `test.sh` ends with the line `test.sh: done, exit <code>`, where `<code>` is the script's
+- [x] Every host-mode run of `test.sh` ends with the line `test.sh: done, exit <code>`, where `<code>` is the script's
       exit code, also when the run fails.
-- [ ] `bash openpdfstudio/test.sh 'CPDFPageContentGeneratorTest.*'` exits 0 and its output shows the 9 existing
+- [x] `bash openpdfstudio/test.sh 'CPDFPageContentGeneratorTest.*'` exits 0 and its output shows the 9 existing
       `CPDFPageContentGeneratorTest` tests passed.
-- [ ] A full `bash openpdfstudio/test.sh` built both targets and ran both binaries to the end; its failures, if any,
+- [x] A full `bash openpdfstudio/test.sh` built both targets and ran both binaries to the end; its failures, if any,
       are listed by full name under `### Baseline` in `building.md` (or "None").
-- [ ] `/work/.gclient` in the volume has `"custom_vars": {"checkout_testing_corpus": False}`.
-- [ ] The format mode calls `git-clang-format` with `--force`, and `bash openpdfstudio/test.sh --format <file>` exits 0
+- [x] `/work/.gclient` in the volume has `"custom_vars": {"checkout_testing_corpus": False}`.
+- [x] The format mode calls `git-clang-format` with `--force`, and `bash openpdfstudio/test.sh --format <file>` exits 0
       and reformats only the changed lines of the file in the host working tree, leaving them unstaged (step 8: exactly
       the one added line changed).
-- [ ] After the runs, `git status --short` in `C:\Projects\pdfium` shows no change made by the script, and no
+- [x] After the runs, `git status --short` in `C:\Projects\pdfium` shows no change made by the script, and no
       `.git/openpdfstudio-test.*` file remains; the checkout and build are in the Docker volume `pdfium-build`.
-- [ ] `building.md` has the section `## Local test build in Docker` with commands, the done line, gn args, measured
+- [x] `building.md` has the section `## Local test build in Docker` with commands, the done line, gn args, measured
       times, volume size, the clang-format binary and the baseline.
-- [ ] `README.md` "The commits on an `openpdfstudio/*` branch" says: fork-file commits (one or more, never offered
+- [x] `README.md` "The commits on an `openpdfstudio/*` branch" says: fork-file commits (one or more, never offered
       upstream) plus one commit per patch, in any order.
-- [ ] When the worker finishes, the change is uncommitted and unstaged and `git status --short` shows changes only
+- [x] When the worker finishes, the change is uncommitted and unstaged and `git status --short` shows changes only
       under `openpdfstudio/`; the worker made no commit and no push.
-- [ ] Build and tests pass: the filtered run exits 0; the full run's failures are exactly the recorded baseline.
+- [x] Build and tests pass: the filtered run exits 0; the full run's failures are exactly the recorded baseline.
 
 ## Out of scope
 
@@ -273,3 +273,48 @@ fail on the unpatched branch. The task also updates the fork's README to say tha
 - Changing any PDFium file, `CLAUDE.md`, or the CI build described in `building.md`.
 - Committing and pushing (done by the run, D4); pushing to `upstream` (never).
 - A Windows build or a build of `pdfium.dll`; the app side (app epic 035).
+
+## What was done
+
+- New `openpdfstudio/test.sh` (LF, not staged, no executable bit) with the four modes of the plan. The host part sets
+  the exit trap that always prints `test.sh: done, exit <code>`, builds the image `pdfium-build-env` and runs the
+  container with the volume `pdfium-build` at `/work` and the repository at `/src` (read-only in test mode). Test mode
+  passes a patch of all uncommitted and untracked changes (built with a temporary index under `.git/`, removed by the
+  trap) on stdin; the container applies and commits it on a checkout in the volume, runs `gclient sync` and the sysroot
+  script only when `DEPS` changed, builds both targets with the planned gn args and plain `ninja`, runs both binaries
+  and prints a summary. Format mode runs `git-clang-format --force --binary <bin> --style=file HEAD -- <files>`.
+- `openpdfstudio/building.md`: updated first line, new section `## Local test build in Docker` (commands, done line,
+  gn args, times, volume size, clang-format binary, `### Baseline`) and a pointer in "Local build (only when needed)".
+- `openpdfstudio/README.md`: "The commits on an `openpdfstudio/*` branch" now describes fork-file commits (one or more)
+  and patch commits, in any order.
+- Results: first full run about 5 minutes (16:19 to 16:24, 1593 build steps); filtered rerun with nothing to rebuild
+  about 3 seconds; volume 8.5 GB. Baseline on `90e757735`: `pdfium_unittests` 1133 passed, `pdfium_embeddertests`
+  883 passed, failing tests: None. The filtered run ran the 9 `CPDFPageContentGeneratorTest` tests and exited 0.
+  clang-format used: `buildtools/linux64-format/clang-format` (23.0.0git); the whole-file fallback was not needed.
+- Decisions: the image also installs `locales` and generates `da_DK.UTF-8`, because the embedder test
+  `FPDFTransformEmbedderTest.TransFormWithClipAndSaveWithLocale` crashed (exit 133) without that locale (documented in
+  `building.md`). The format mode maps git-clang-format's exit code 1 ("changed files") to 0, so step 8's "exit 0" holds.
+- No PDFium file, `CLAUDE.md` or CI description was changed; no test was added (the task adds a script, not code).
+
+## Deviations
+
+- The image's `apt-get` list has `locales` in addition to the planned packages, with `locale-gen da_DK.UTF-8`
+  (allowed by step 4 for missing host packages; noted in `building.md`).
+- Otherwise none.
+
+## Review
+
+One review round. Build and tests passed and matched the baseline; the done line on a failure path, the `.gclient`
+contents, the format mode and the clean `git status` were checked. No important findings; three low findings were left
+open (below).
+
+## Open items
+
+- F1 (low): the format mode treats every exit code up to 1 as success, so a Python crash of git-clang-format (also exit
+  1) would be reported as `test.sh: done, exit 0`; accept 1 only when the output says `changed files:`
+  (`openpdfstudio/test.sh:88-91`).
+- F2 (low): one edited line in "Local build (only when needed)" is 124 characters, over the 120 used elsewhere
+  (`openpdfstudio/building.md:44`).
+- F3 (low): the notes file's `## Task 1` section holds three lines from another project (`[open low] F1`/`F2` about
+  `tasks/032-move-and-resize.md` and `CommentMoveSpike.cs`, and a stray `[note] Recorded, awaiting commit.`); the run
+  should remove them before the commit (`openpdfstudio/tasks/owner-notes.md`).

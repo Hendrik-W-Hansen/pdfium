@@ -38,10 +38,11 @@ repository can be checked out by the build without a token.
 
 ## The commits on an `openpdfstudio/*` branch
 
-In this order on top of the release:
+On top of the release there are two kinds of commit, in any order:
 
-1. Fork files: `CLAUDE.md` and this folder (one commit, never offered upstream).
-2. One commit per patch, written as an upstream change (see `patches.md`).
+- Fork files: `CLAUDE.md` and this folder. One or more commits, each touching only fork files, never offered upstream.
+- Patches: one commit per patch, written as an upstream change (see `patches.md`) and touching only PDFium's own
+  files, so it can be cherry-picked or uploaded on its own.
 
 `git log --oneline upstream/chromium/<build>..openpdfstudio/<build>` lists exactly what the fork adds.
 

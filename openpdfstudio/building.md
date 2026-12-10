@@ -1,7 +1,8 @@
 # Building and packaging the patched PDFium
 
-Written on 2026-12-10. Nothing here has been run yet; epic 035 in the app does it and records the results (how long
-a build takes, the package's place, the checks).
+Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. The CI build and the
+packaging have not been run yet; epic 035 in the app does it and records the results (how long a build takes,
+the package's place, the checks).
 
 ## How the app gets PDFium today
 
@@ -40,8 +41,45 @@ instead of a `git rebase` here.
 
 `build.sh` in pdfium-binaries builds one target locally, and PDFium's own `docs/getting-started.md` describes a plain
 build. Both need depot_tools, a `gclient sync` of many GB and Clang. On Windows, `DEPOT_TOOLS_WIN_TOOLCHAIN=0` uses
-the local Visual Studio install. For working on a patch, the unit tests are the fastest check:
+the local Visual Studio install. For patch work use the Docker build below (`## Local test build in Docker`); the unit tests
+are the fastest check:
 `pdfium_unittests --gtest_filter=CPDFPageContentGeneratorTest.*`.
+
+## Local test build in Docker
+
+For patch work, `openpdfstudio/test.sh` builds `pdfium_unittests` and `pdfium_embeddertests` for Linux in a Docker
+container and runs them. The owner allowed this local build for patch work (D1, 2026-12-10); nothing is installed on
+the host. The script builds image `pdfium-build-env` (Ubuntu 24.04 with git, python3, curl, `locales` with
+`da_DK.UTF-8` for an embedder test, and a few tools), keeps depot_tools, the checkout and the build in the Docker
+volume `pdfium-build` (at `/work`) and binds the repository at `/src`. What gets built is the working tree as it is:
+the committed state plus uncommitted and untracked changes (a patch of them is applied on a checkout in the volume).
+`testing/corpus` is not fetched (`checkout_testing_corpus` is false in `/work/.gclient`); neither binary needs it.
+The gn args are `is_debug=false dcheck_always_on=true pdf_is_standalone=true pdf_enable_v8=false pdf_enable_xfa=false
+use_remoteexec=false is_component_build=false`.
+
+Run from Git Bash in the repository root:
+
+```bash
+bash openpdfstudio/test.sh [gtest-filter]       # build both targets and run both binaries (filter applies to both)
+bash openpdfstudio/test.sh --format <file>...   # clang-format the lines changed against HEAD in the given files
+```
+
+The last line of output is always `test.sh: done, exit <code>`. A test run ends with a summary of the exit code and
+the `[  FAILED  ]` lines of each binary.
+
+- Times (24 CPUs): the first full run, with depot_tools, `gclient sync` and the build of 1593 steps, took about
+  5 minutes (16:19 to 16:24); a run with nothing to rebuild and a filter takes about 3 seconds.
+- The volume `pdfium-build` takes 8.5 GB. To start over: `docker volume rm pdfium-build`.
+- The format mode needs one completed test run first. It uses `buildtools/linux64-format/clang-format` of the checkout
+  (version 23.0.0git) and runs `git-clang-format --force ... HEAD -- <files>`, so it formats only the lines changed
+  against `HEAD` and works on files with unstaged changes; the whole-file fallback was not needed. The script treats
+  git-clang-format's exit code 1 ("changed lines") as success. Checked on 2026-12-10: one badly formatted added line
+  was fixed and no other line changed.
+
+### Baseline
+
+Run on 2026-12-10 on commit `90e757735` (its PDFium files are those of `ace16a13c`): `pdfium_unittests` 1133 tests
+passed, `pdfium_embeddertests` 883 tests passed. Failing tests: None.
 
 ## Package
 
