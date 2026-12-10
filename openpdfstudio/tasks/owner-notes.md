@@ -8,8 +8,8 @@ Branch: openpdfstudio/8100
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
 | 1 | done | 2df7ed08a | 1 |
-| 2 | in progress | | |
-| 3 | pending | | |
+| 2 | done | f476d5c3a | 1 |
+| 3 | in progress | | |
 
 ## Task 1
 
@@ -37,3 +37,6 @@ Branch: openpdfstudio/8100
 ## Task 3
 
 - [note] Where to start: for this task, "uncommitted changes" means only a change to openpdfstudio/patches.md. The notes file and other files under openpdfstudio/tasks/ are not this task's work, so with patches.md unchanged and no review files, go to step 1.
+- [note] Patch commit hash used in patches.md: f476d5c3a (history checked: ace16a13c, 2df7ed08a adds test.sh, f476d5c3a).
+- [open low] F1: proposal wording left in "The change" ("write the two operators ...", "Points to check while writing it") (openpdfstudio/patches.md)
+- [note] Recorded, awaiting commit.

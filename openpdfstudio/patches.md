@@ -1,9 +1,12 @@
 # Patches Open PDF Studio needs
 
 Written on 2026-12-10 from a reading of `chromium/8100` (the release the app uses) and `main` in this clone. Line
-numbers are for `chromium/8100`.
+numbers are for `chromium/8100`. Updated on 2026-12-10 when patch 1 was committed.
 
 ## 1. Write `Tc` and `Tw` for rewritten text objects (needed)
+
+**Status:** on `openpdfstudio/8100` as commit `f476d5c3a` (2026-12-10), with unit tests; not offered upstream. The app
+side (turning on `Character_and_word_spacing_survive_content_rewrites`, the 031 spike) is app epic 035.
 
 ### The problem
 
@@ -23,9 +26,10 @@ What the generator already keeps (checked in the code, so no patch is needed for
 - **Kerning.** `ProcessText` writes a `TJ` array from `GetCharCodes()` and `GetCharKernings()` (:1002-1016), on
   `chromium/8100` and on `main`.
 - **Horizontal scaling (`Tz`).** The parser folds it into the text matrix (`OnChangeTextMatrix`,
-  `core/fpdfapi/page/cpdf_streamcontentparser.cpp:1458-1465`), which `Tm` writes.
+  `core/fpdfapi/page/cpdf_streamcontentparser.cpp:1458-1465`), which `Tm` writes. Kept only if the stream where the
+  object is written starts with `100 Tz`, which the patch ensures (see "The change").
 - **Text rise (`Ts`).** The parser adds it to the text position (`core/fpdfapi/page/cpdf_allstates.cpp:183`), which
-  ends up in the matrix too.
+  ends up in the matrix too. Kept only if the stream starts with `0 Ts`, which the patch ensures (see "The change").
 - **Marked content.** `ProcessContentMarks` writes `BMC`/`BDC`/`EMC` around the objects.
 
 The values are on the object: `pTextObj->text_state().GetCharSpace()` and `GetWordSpace()`
@@ -48,6 +52,22 @@ In `ProcessText`, after the `Tr` line (:1000), write the two operators when they
   }
 ```
 
+The second part is in `ProcessDefaultGraphics`, which starts every stream that `GenerateContent()` regenerates or
+adds. It now resets the text state with the other defaults, before the default `gs`:
+
+```cpp
+  *buf << "0 0 0 RG 0 0 0 rg 1 w "
+       << static_cast<int>(CFX_GraphStateData::LineCap::kButt) << " J "
+       << static_cast<int>(CFX_GraphStateData::LineJoin::kMiter) << " j "
+       << "0 Tc 0 Tw 100 Tz 0 Ts\n";
+```
+
+The reason: a page's earlier, untouched content streams are not wrapped in `q` … `Q`, so they can leave `Tc`, `Tw`,
+`Tz` or `Ts` set for the next stream. The parser folds `Tz` into the text matrix and `Ts` into the text position, so
+the `Tm` that `ProcessText` writes already contains them, and inherited values would be applied a second time.
+`ProcessPageObjects` (forms, annotation appearances) is unchanged, because those streams start from their own default
+state.
+
 Points to check while writing it:
 
 - **Units.** `Tc` and `Tw` are in unscaled text space units, and PDFium stores the operand as it was read
@@ -55,7 +75,10 @@ Points to check while writing it:
   :1529-1530), so writing the stored value back is right. Confirm with a text object that has a scaled `Tm` and
   a font size other than 1.
 - **Scope.** `ProcessGraphics` wraps each object in `q` … `Q` (:819), and `Tc`/`Tw` are part of the graphics state,
-  so a value does not leak into the next object. Writing it only when it is not zero is therefore enough.
+  so a value does not leak into the next object in the stream. Values left by earlier untouched streams are cleared
+  by the reset at the start of the stream. Writing `Tc`/`Tw` only when not zero is therefore enough.
+- **Text state left for later streams.** Text state that a regenerated stream used to leave for later untouched
+  streams is not kept: the stream is wrapped in `q` … `Q`, as for colours and line width. Not fixed.
 - **The order** inside `BT` … `ET` does not matter for these operators; after `Tr` keeps the existing output
   unchanged for text without spacing, so existing tests still pass.
 - **`Tw` applies only to the single-byte code 32.** PDFium already handles that when it computes positions
@@ -63,11 +86,20 @@ Points to check while writing it:
 
 ### Tests
 
-- **PDFium's unit test:** in `core/fpdfapi/edit/cpdf_pagecontentgenerator_unittest.cpp`, next to `ProcessText`
-  (:341), add a test that sets `SetCharSpace` and `SetWordSpace` on a text object and checks that the generated
-  stream contains ` Tc ` and ` Tw ` with the values, and one that checks that a text object without spacing gives the
-  same output as before. If upstream asks for it, an embedder test that loads a page with `3 Tc`, changes an object
-  and checks the saved text's width.
+- **PDFium's unit tests:** in `core/fpdfapi/edit/cpdf_pagecontentgenerator_unittest.cpp`. The existing `ProcessText`
+  and `ProcessStandardText` pass unchanged.
+  - `ProcessTextWithCharAndWordSpace`: the operators and the number format, with one or both values.
+  - `ProcessDefaultGraphicsResetsTextState`: the exact output of the stream start.
+  - `TextStateRoundTrip`: write and re-parse with `150 Tz`, a scaled `Tm`, `4 Ts`, `3 Tc`, `5 Tw`; same spacing and
+    same bounding box. A second object without spacing in the same stream stays without.
+  - `NewStreamDoesNotInheritTextState`: an untouched stream leaves `3 Tc 5 Tw 150 Tz 4 Ts`, then a new stream; its
+    text has none of the four.
+- **Run them** with `bash openpdfstudio/test.sh 'CPDFPageContentGeneratorTest.*'`, and the whole suite with
+  `bash openpdfstudio/test.sh` (see `building.md`). The reset makes the regenerated stream 13 bytes larger once
+  compressed, so the expected sizes in `SaveWithoutSubsetWithNewText` and `SaveWithSubsetWithNewText`
+  (`fpdfsdk/fpdf_save_embeddertest.cpp`) changed in the same commit.
+- **Embedder test:** if upstream asks for it, an embedder test that loads a page with `3 Tc`, changes an object and
+  checks the saved text's width.
 - **In the app:** turn on `Character_and_word_spacing_survive_content_rewrites`
   (`OpenPdfStudio.Core.Tests/TextBlockPdfiumTests.cs`, skipped today), and re-run the `Tc`/`Tw` cases of the 031
   stamp spike (`StampSpike`, "Behind the page").
@@ -81,6 +113,17 @@ CPDF_PageContentGenerator::ProcessText() writes the text matrix, font,
 render mode and the TJ array, but not the character and word spacing.
 Content regenerated for a page whose text uses Tc or Tw therefore lays
 the text out differently. Write both operators when they are non-zero.
+
+Also reset Tc, Tw, Tz and Ts at the start of each regenerated stream,
+next to the other default graphics state. Earlier content streams can
+leave them set, and the written text matrix already includes the
+horizontal scaling and the text rise, so inherited values would be
+applied on top of it.
+
+The generated stream now resets Tc and Tw with the other text state
+("0 Tc 0 Tw 100 Tz 0 Ts"), so saved files grow by 13 bytes. Update the
+expected sizes in SaveWithoutSubsetWithNewText (5004 -> 5017) and
+SaveWithSubsetWithNewText (4454 -> 4467).
 ```
 
 Plus the `Bug:` line if an issue is filed at `https://issues.chromium.org` (component PDFium) before uploading.
@@ -99,5 +142,6 @@ other functions) and the patch must be carried through every update. Not started
 
 ## Not needed
 
-- `TJ` kerning, `Tz` and `Ts`: kept, see above. (The app's roadmap and the 032 brief raised kerning as a question on
-  2026-12-09 from a misread of `main`; the code here settles it.)
+- `TJ` kerning needs nothing. `Tz` and `Ts` need no writing of their own, because they are in `Tm`, but the
+  stream-start reset of patch 1 is what keeps them right. (The app's roadmap and the 032 brief raised kerning as a
+  question on 2026-12-09 from a misread of `main`; the code here settles it.)
