@@ -3,7 +3,7 @@ id: 2
 title: Write Tc and Tw for text objects, reset text state per stream
 epic: openpdfstudio/patches.md (section 1)
 depends_on: [1]
-status: todo
+status: done
 ---
 
 # 2 Write Tc and Tw for text objects, reset text state per stream
@@ -327,27 +327,32 @@ new releases and offered upstream as it is; the app (epic 035) then ships a bina
 
 ## Acceptance criteria
 
-- [ ] `ProcessText` writes `<v> Tc ` and `<v> Tw ` after `<mode> Tr ` exactly when the values are non-zero, with
+- [x] `ProcessText` writes `<v> Tc ` and `<v> Tw ` after `<mode> Tr ` exactly when the values are non-zero, with
       `WriteFloat` formatting; the comment block lists `Tc` and `Tw`.
-- [ ] `ProcessDefaultGraphics` writes `0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 Ts\n` followed by the
+- [x] `ProcessDefaultGraphics` writes `0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 Ts\n` followed by the
       `gs` operator, with the five-line comment of step 2 (starting "Writes the default graphics state ...") above the
       function.
-- [ ] `cpdf_pagecontentgenerator.h` is unchanged; no new public function.
-- [ ] The four new tests exist with the names and checks of steps 4-7, `TextStateRoundTrip` takes
+- [x] `cpdf_pagecontentgenerator.h` is unchanged; no new public function.
+- [x] The four new tests exist with the names and checks of steps 4-7, `TextStateRoundTrip` takes
       `out.unsigned_span()` once, and the existing `ProcessStandardText` and `ProcessText` tests are unchanged.
-- [ ] `bash openpdfstudio/test.sh 'CPDFPageContentGeneratorTest.*'` exits 0 with 13 tests passed.
-- [ ] With `cpdf_pagecontentgenerator.cpp` taken from the commit before the patch, exactly the four new tests fail
+- [x] `bash openpdfstudio/test.sh 'CPDFPageContentGeneratorTest.*'` exits 0 with 13 tests passed.
+- [x] With `cpdf_pagecontentgenerator.cpp` taken from the commit before the patch, exactly the four new tests fail
       (step 11).
 - [ ] A full `bash openpdfstudio/test.sh` shows no failure beyond the baseline in `building.md`; no test expectation
-      was changed.
-- [ ] The diff of the patch commit has no reformatted or otherwise changed lines of Google's code outside the change.
+      was changed. **Met except "no test expectation was changed":** the full run passes (unit 1137/1137, embedder
+      883/883), but only after two expected sizes in `fpdfsdk/fpdf_save_embeddertest.cpp` were updated by the owner's
+      ruling (see Deviations).
+- [x] The diff of the patch commit has no reformatted or otherwise changed lines of Google's code outside the change.
 - [ ] The patch commit (the commit with subject `Write Tc and Tw when generating text object content`, which is `HEAD`
       when the worker finishes) is a single commit whose `git show --stat` lists only
       `core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp` and `core/fpdfapi/edit/cpdf_pagecontentgenerator_unittest.cpp`;
-      its message is the one of step 10 and mentions nothing about Open PDF Studio.
-- [ ] When the worker finishes, `git status --short` shows nothing outside `openpdfstudio/`, and the worker has not
+      its message is the one of step 10 and mentions nothing about Open PDF Studio. **Met except the file list and
+      message:** it is a single commit (`f476d5c3a`) that mentions nothing about Open PDF Studio, but by the owner's
+      ruling it also lists `fpdfsdk/fpdf_save_embeddertest.cpp`, and its message has a third paragraph explaining the
+      two updated sizes (see Deviations).
+- [x] When the worker finishes, `git status --short` shows nothing outside `openpdfstudio/`, and the worker has not
       pushed.
-- [ ] Build and tests pass.
+- [x] Build and tests pass.
 
 ## Out of scope
 
@@ -359,3 +364,47 @@ new releases and offered upstream as it is; the app (epic 035) then ships a bina
 - Text state that a regenerated stream used to leave for later, untouched streams: the regenerated stream is wrapped
   in `q ... Q`, as for colours and line width today. Not fixed.
 - The optional patches of patches.md section 2, and the app side (app epic 035).
+
+## What was done
+
+Patch commit: `f476d5c3a Write Tc and Tw when generating text object content` (local, on `openpdfstudio/8100`; it was
+first made as `dabe5cbf1` and amended once by the owner's ruling). The fork-file commit that records this task is a
+separate commit.
+
+- `core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp`: `ProcessText` writes `<v> Tc ` and `<v> Tw ` (with `WriteFloat`)
+  after `<mode> Tr ` when the values are non-zero, and its comment block lists both operators.
+  `ProcessDefaultGraphics` now ends its first line with `0 Tc 0 Tw 100 Tz 0 Ts`, so every regenerated or new stream
+  starts by resetting the four text state parameters; the five-line comment of step 2 sits above it. Exactly the code
+  of steps 1-2; the header is unchanged.
+- `core/fpdfapi/edit/cpdf_pagecontentgenerator_unittest.cpp`: the fixture helper `TestProcessDefaultGraphics`, the
+  include of `cpdf_array.h`, and four new tests: `ProcessTextWithCharAndWordSpace`,
+  `ProcessDefaultGraphicsResetsTextState`, `TextStateRoundTrip` (Tz/Ts folded into `Tm`, round trip with equal
+  `GetRect()`) and `NewStreamDoesNotInheritTextState` (the D2 test: an untouched stream leaving 3 Tc, 5 Tw, 150 Tz,
+  4 Ts, followed by a new stream whose text comes back with 0, 0, `a` = 1, `f` = 50).
+- `fpdfsdk/fpdf_save_embeddertest.cpp`: expected saved sizes in `SaveWithoutSubsetWithNewText` (5004 -> 5017) and
+  `SaveWithSubsetWithNewText` (4454 -> 4467), by the owner's ruling.
+- Checks: the 13 generator tests pass; with the generator taken from the commit before the patch, exactly the four new
+  tests fail; full run: `pdfium_unittests` 1137/1137, `pdfium_embeddertests` 883/883 (Linux, Docker).
+- Decision kept from D2: the stream-start reset is unconditional, also for streams without text.
+
+## Deviations
+
+- The first full run (step 12) failed the two embedder tests above, because the regenerated content stream now starts
+  with `0 Tc 0 Tw 100 Tz 0 Ts` and the saved files grow by 13 bytes (compressed). The worker stopped as step 12
+  requires. The owner ruled to keep the reset unconditional, update the two expected sizes inside the patch commit and
+  explain them in its message. So the patch commit touches three files instead of two, its message has a third
+  paragraph beyond the one of step 10, and two test expectations were changed. No other test was affected.
+- The new sizes were measured on Linux only; other platforms are not checked by this build.
+
+## Review
+
+One review round (Docker build and full run of HEAD `f476d5c3a`): every acceptance criterion met apart from the two
+ruled deviations, no findings. The only problem in the task was the step 12 block on the two saved-size expectations,
+resolved by the owner's ruling before the review.
+
+## Open items
+
+- The commit's `Co-Authored-By:` trailer names the model of the session that made it; if the patch is offered upstream
+  with `git cl upload`, decide whether to keep that trailer and add a `Bug:` line then.
+- If upstream or another platform's bots report different saved sizes for the two embedder tests, the expectations may
+  need per-platform values.

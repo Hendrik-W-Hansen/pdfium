@@ -7,8 +7,8 @@ Branch: openpdfstudio/8100
 
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
-| 1 | done | | 1 |
-| 2 | pending | | |
+| 1 | done | 2df7ed08a | 1 |
+| 2 | in progress | | |
 | 3 | pending | | |
 
 ## Task 1
@@ -20,11 +20,19 @@ Branch: openpdfstudio/8100
 - [open low] F1: format mode accepts git-clang-format exit 1 even when it is a Python crash (openpdfstudio/test.sh)
 - [open low] F2: edited line in "Local build (only when needed)" is 124 characters, over 120 (openpdfstudio/building.md)
 - [note] Recorded, awaiting commit.
+- [note] Orchestrator: task 1's owner reported removing "three stray lines from another project" from this section before committing; the owner's three [note] lines for tasks 1-3 were checked afterwards and are intact.
 
 ## Task 2
 
 - [note] Where to start: for this task, "uncommitted changes" means only a HEAD commit whose subject (git log -1 --format=%s) is "Write Tc and Tw when generating text object content", or a change to a file outside openpdfstudio/. The notes file and other files under openpdfstudio/ are not this task's work, so with neither of those and no review files, go to step 1.
 - [note] Before step 6 (commit): if git status --short lists any file outside openpdfstudio/, do not commit; report STATUS: blocked.
+- [note] Patch commit: dabe5cbf1 Write Tc and Tw when generating text object content
+- [disagreement] Step 12 blocked: the full run fails two embedder tests that are not in the baseline, both in fpdfsdk/fpdf_save_embeddertest.cpp (line 420 and the subset twin): FPDFSaveWithFontSubsetEmbedderTest.SaveWithoutSubsetWithNewText (expects saved size 5004, now 5017) and SaveWithSubsetWithNewText (expects 4454, now 4467). Both grow by 13 bytes. Cause: the page's regenerated content stream now starts with "0 Tc 0 Tw 100 Tz 0 Ts" after the default graphics state (the correct new output; the stream is compressed on save, hence 13 and not 22 bytes). Per step 12 I did not change the tests or their expected values; the sizes may differ per platform. Owner to decide on the new values (5017 and 4467 on Linux). unittests: 1137 pass; embedder: 881 of 883 pass; the four new tests fail without the patch and the 13 generator tests pass with it.
+- [ruling] Owner, on the step 12 block: the extra bytes come from the reset in ProcessDefaultGraphics ("0 Tc 0 Tw 100 Tz 0 Ts"), which is intended and must stay unconditional; do not make it conditional. Update the two expected sizes (SaveWithoutSubsetWithNewText 5004 -> 5017, SaveWithSubsetWithNewText 4454 -> 4467) in fpdfsdk/fpdf_save_embeddertest.cpp inside the patch commit (amend dabe5cbf1, keep one commit), and say why in the commit message (the generated stream now resets Tc and Tw with the other text state, so saved files grow by 13 bytes). Then run the whole pdfium_embeddertests suite, not only these two tests, in case other tests compare saved sizes or whole streams; any further failure caused by the reset is to be fixed the same way and named in the notes. Then continue with the review steps as usual.
+
+- [note] Ruling applied: expected sizes in fpdfsdk/fpdf_save_embeddertest.cpp changed to 5017 and 4467 and amended into the patch commit (now f476d5c3a). Full run: unittests 1137 pass, embedder 883 of 883 pass; no other test was affected by the reset.
+- [note] Patch commit: f476d5c3a Write Tc and Tw when generating text object content
+- [note] Recorded, awaiting commit.
 
 ## Task 3
 
