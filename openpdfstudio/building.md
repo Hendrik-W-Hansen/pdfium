@@ -41,8 +41,8 @@ instead of a `git rebase` here.
 
 `build.sh` in pdfium-binaries builds one target locally, and PDFium's own `docs/getting-started.md` describes a plain
 build. Both need depot_tools, a `gclient sync` of many GB and Clang. On Windows, `DEPOT_TOOLS_WIN_TOOLCHAIN=0` uses
-the local Visual Studio install. For patch work use the Docker build below (`## Local test build in Docker`); the unit tests
-are the fastest check:
+the local Visual Studio install. For patch work use the Docker build below (`## Local test build in Docker`); the unit
+tests are the fastest check:
 `pdfium_unittests --gtest_filter=CPDFPageContentGeneratorTest.*`.
 
 ## Local test build in Docker
@@ -73,8 +73,8 @@ the `[  FAILED  ]` lines of each binary.
 - The format mode needs one completed test run first. It uses `buildtools/linux64-format/clang-format` of the checkout
   (version 23.0.0git) and runs `git-clang-format --force ... HEAD -- <files>`, so it formats only the lines changed
   against `HEAD` and works on files with unstaged changes; the whole-file fallback was not needed. The script treats
-  git-clang-format's exit code 1 ("changed lines") as success. Checked on 2026-12-10: one badly formatted added line
-  was fixed and no other line changed.
+  git-clang-format's exit code 1 ("changed lines") as success, unless stderr holds a Python traceback. Checked on
+  2026-12-10: one badly formatted added line was fixed and no other line changed.
 
 ### Baseline
 

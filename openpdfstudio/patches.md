@@ -39,7 +39,7 @@ written stream is wrong.
 
 ### The change
 
-In `ProcessText`, after the `Tr` line (:1000), write the two operators when they are not zero:
+`ProcessText` writes the two operators after the `Tr` line (:1000 before the patch), when they are not zero:
 
 ```cpp
   const float char_space = pTextObj->text_state().GetCharSpace();
@@ -68,12 +68,12 @@ the `Tm` that `ProcessText` writes already contains them, and inherited values w
 `ProcessPageObjects` (forms, annotation appearances) is unchanged, because those streams start from their own default
 state.
 
-Points to check while writing it:
+Points checked for the patch:
 
 - **Units.** `Tc` and `Tw` are in unscaled text space units, and PDFium stores the operand as it was read
   (`Handle_SetCharSpace`, `core/fpdfapi/page/cpdf_streamcontentparser.cpp:1188-1189`, also the `"` operator at
-  :1529-1530), so writing the stored value back is right. Confirm with a text object that has a scaled `Tm` and
-  a font size other than 1.
+  :1529-1530), so writing the stored value back is right. `TextStateRoundTrip` (below) confirms it with a `Tm`
+  scaled by 2 and font size 12.
 - **Scope.** `ProcessGraphics` wraps each object in `q` … `Q` (:819), and `Tc`/`Tw` are part of the graphics state,
   so a value does not leak into the next object in the stream. Values left by earlier untouched streams are cleared
   by the reset at the start of the stream. Writing `Tc`/`Tw` only when not zero is therefore enough.

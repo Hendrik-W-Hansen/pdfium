@@ -84,9 +84,17 @@ if [ "$mode" = "--in-container-format" ]; then
   script=/work/pdfium/third_party/clang-format/script/git-clang-format
   if [ -f "$script" ]; then
     # --force: the files always have unstaged changes, which git-clang-format otherwise refuses.
-    # It exits 1 when it changed lines and 2 on errors; only 2 and above is a failure here.
+    # It exits 1 when it changed lines and 2 on errors. An uncaught Python exception also exits 1, with a traceback
+    # on stderr, so exit 1 counts as success only without one.
     rc=0
-    python3 "$script" --force --binary "$bin" --style=file HEAD -- "$@" || rc=$?
+    err=$(mktemp)
+    python3 "$script" --force --binary "$bin" --style=file HEAD -- "$@" 2>"$err" || rc=$?
+    cat "$err" >&2
+    if [ "$rc" -eq 1 ] && grep -q '^Traceback ' "$err"; then
+      echo "test.sh: git-clang-format crashed" >&2
+      rc=2
+    fi
+    rm -f "$err"
     if [ "$rc" -le 1 ]; then exit 0; fi
     exit "$rc"
   fi
