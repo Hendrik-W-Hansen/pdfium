@@ -62,6 +62,11 @@ class CPDFPageContentGeneratorTest : public TestWithPageModule {
                        CPDF_TextObject* pTextObj) {
     pGen->ProcessText(buf, pTextObj);
   }
+
+  void TestProcessDefaultGraphics(CPDF_PageContentGenerator* pGen,
+                                  fxcrt::ostringstream* buf) {
+    pGen->ProcessDefaultGraphics(buf);
+  }
 };
 
 TEST_F(CPDFPageContentGeneratorTest, ProcessRect) {
@@ -489,6 +494,198 @@ TEST_F(CPDFPageContentGeneratorTest, ProcessTextWithUnsupportedType3Font) {
   EXPECT_FALSE(test_page->GetResources());
 }
 
+TEST_F(CPDFPageContentGeneratorTest, ProcessTextWithCharAndWordSpace) {
+  auto doc = std::make_unique<CPDF_TestDocument>();
+  doc->CreateNewDoc();
+
+  RetainPtr<CPDF_Dictionary> page_dict(doc->CreateNewPage(0));
+  auto test_page = pdfium::MakeRetain<CPDF_Page>(doc.get(), page_dict);
+  CPDF_PageContentGenerator generator(test_page.Get());
+  fxcrt::ostringstream buf;
+
+  auto make_text_object = [&doc]() {
+    auto text_obj = std::make_unique<CPDF_TextObject>();
+    text_obj->mutable_text_state().SetFont(
+        CPDF_Font::GetStockFont(doc.get(), "Helvetica"));
+    text_obj->mutable_text_state().SetFontSize(12.0f);
+    text_obj->Transform(CFX_Matrix(2, 0, 0, 2, 100, 100));
+    text_obj->SetText("Hello World");
+    return text_obj;
+  };
+
+  {
+    auto text_obj = make_text_object();
+    text_obj->mutable_text_state().SetCharSpace(3.0f);
+    text_obj->mutable_text_state().SetWordSpace(-1.25f);
+    TestProcessText(&generator, &buf, text_obj.get());
+    ByteString text_string(buf);
+    EXPECT_TRUE(text_string.Contains("BT 2 0 0 2 100 100 Tm /"));
+    ByteStringView expected_end(
+        " 12 Tf 0 Tr 3 Tc -1.25 Tw [<48656C6C6F20576F726C64>] TJ ET Q\n");
+    ASSERT_GE(text_string.GetLength(), expected_end.GetLength());
+    EXPECT_EQ(expected_end, text_string.Last(expected_end.GetLength()));
+  }
+  buf.str("");
+  {
+    auto text_obj = make_text_object();
+    text_obj->mutable_text_state().SetCharSpace(0.5f);
+    TestProcessText(&generator, &buf, text_obj.get());
+    ByteString text_string(buf);
+    ByteStringView expected_end(
+        " 12 Tf 0 Tr .5 Tc [<48656C6C6F20576F726C64>] TJ ET Q\n");
+    ASSERT_GE(text_string.GetLength(), expected_end.GetLength());
+    EXPECT_EQ(expected_end, text_string.Last(expected_end.GetLength()));
+    EXPECT_FALSE(text_string.Contains(" Tw "));
+  }
+  buf.str("");
+  {
+    auto text_obj = make_text_object();
+    text_obj->mutable_text_state().SetWordSpace(2.0f);
+    TestProcessText(&generator, &buf, text_obj.get());
+    ByteString text_string(buf);
+    ByteStringView expected_end(
+        " 12 Tf 0 Tr 2 Tw [<48656C6C6F20576F726C64>] TJ ET Q\n");
+    ASSERT_GE(text_string.GetLength(), expected_end.GetLength());
+    EXPECT_EQ(expected_end, text_string.Last(expected_end.GetLength()));
+    EXPECT_FALSE(text_string.Contains(" Tc "));
+  }
+}
+
+TEST_F(CPDFPageContentGeneratorTest, ProcessDefaultGraphicsResetsTextState) {
+  auto doc = std::make_unique<CPDF_TestDocument>();
+  doc->CreateNewDoc();
+
+  RetainPtr<CPDF_Dictionary> page_dict(doc->CreateNewPage(0));
+  auto test_page = pdfium::MakeRetain<CPDF_Page>(doc.get(), page_dict);
+  CPDF_PageContentGenerator generator(test_page.Get());
+  fxcrt::ostringstream buf;
+  TestProcessDefaultGraphics(&generator, &buf);
+  EXPECT_EQ("0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 Ts\n/FXE1 gs ",
+            ByteString(buf));
+}
+
+TEST_F(CPDFPageContentGeneratorTest, TextStateRoundTrip) {
+  auto doc = std::make_unique<CPDF_TestDocument>();
+  doc->CreateNewDoc();
+
+  static constexpr uint8_t kContents[] =
+      "BT 150 Tz 2 0 0 2 10 20 Tm 4 Ts /F1 12 Tf 3 Tc 5 Tw (Hello World) Tj "
+      "ET "
+      "BT 100 Tz 0 Ts 0 Tc 0 Tw 1 0 0 1 10 60 Tm /F1 12 Tf (Hello World) Tj "
+      "ET";
+  auto stream = pdfium::MakeRetain<CPDF_Stream>(
+      DataVector<uint8_t>(std::begin(kContents), std::end(kContents)),
+      pdfium::MakeRetain<CPDF_Dictionary>());
+  auto form = std::make_unique<CPDF_Form>(doc.get(), nullptr, stream);
+  form->ParseContent();
+  ASSERT_EQ(2u, form->GetPageObjectCount());
+
+  CPDF_PageContentGenerator generator(form.get());
+  fxcrt::ostringstream buf;
+  ASSERT_TRUE(generator.ProcessPageObjects(&buf));
+  ByteString out(buf);
+
+  // The text matrix includes the horizontal scaling (1.5 x 2) and the text
+  // rise (20 + 4 x 2), so only Tc and Tw are written for the first object.
+  EXPECT_TRUE(out.Contains("BT 3 0 0 2 10 28 Tm /"));
+  EXPECT_TRUE(out.Contains(
+      " 12 Tf 0 Tr 3 Tc 5 Tw [<48656C6C6F20576F726C64>] TJ ET Q\n"));
+  EXPECT_TRUE(out.Contains("BT 1 0 0 1 10 60 Tm /"));
+  EXPECT_TRUE(out.Contains(" 12 Tf 0 Tr [<48656C6C6F20576F726C64>] TJ ET Q\n"));
+
+  pdfium::span<const uint8_t> out_span = out.unsigned_span();
+  auto out_stream = pdfium::MakeRetain<CPDF_Stream>(
+      DataVector<uint8_t>(out_span.begin(), out_span.end()),
+      pdfium::MakeRetain<CPDF_Dictionary>());
+  auto form2 = std::make_unique<CPDF_Form>(doc.get(), nullptr, out_stream);
+  form2->ParseContent();
+  ASSERT_EQ(2u, form2->GetPageObjectCount());
+
+  const CPDF_TextObject* original0 = form->GetPageObjectByIndex(0)->AsText();
+  const CPDF_TextObject* original1 = form->GetPageObjectByIndex(1)->AsText();
+  const CPDF_TextObject* text0 = form2->GetPageObjectByIndex(0)->AsText();
+  const CPDF_TextObject* text1 = form2->GetPageObjectByIndex(1)->AsText();
+  ASSERT_TRUE(original0);
+  ASSERT_TRUE(original1);
+  ASSERT_TRUE(text0);
+  ASSERT_TRUE(text1);
+
+  EXPECT_FLOAT_EQ(3.0f, text0->text_state().GetCharSpace());
+  EXPECT_FLOAT_EQ(5.0f, text0->text_state().GetWordSpace());
+  EXPECT_FLOAT_EQ(original0->GetRect().left, text0->GetRect().left);
+  EXPECT_FLOAT_EQ(original0->GetRect().bottom, text0->GetRect().bottom);
+  EXPECT_FLOAT_EQ(original0->GetRect().right, text0->GetRect().right);
+  EXPECT_FLOAT_EQ(original0->GetRect().top, text0->GetRect().top);
+
+  EXPECT_FLOAT_EQ(0.0f, text1->text_state().GetCharSpace());
+  EXPECT_FLOAT_EQ(0.0f, text1->text_state().GetWordSpace());
+  EXPECT_FLOAT_EQ(original1->GetRect().left, text1->GetRect().left);
+  EXPECT_FLOAT_EQ(original1->GetRect().bottom, text1->GetRect().bottom);
+  EXPECT_FLOAT_EQ(original1->GetRect().right, text1->GetRect().right);
+  EXPECT_FLOAT_EQ(original1->GetRect().top, text1->GetRect().top);
+}
+
+TEST_F(CPDFPageContentGeneratorTest, NewStreamDoesNotInheritTextState) {
+  auto doc = std::make_unique<CPDF_TestDocument>();
+  doc->CreateNewDoc();
+
+  // The content leaves Tc, Tw, Tz and Ts set at the end of the stream.
+  static constexpr uint8_t kContents[] =
+      "BT /F1 12 Tf 3 Tc 5 Tw 150 Tz 4 Ts 1 0 0 1 10 20 Tm (Hello World) Tj "
+      "ET";
+  auto stream = doc->NewIndirect<CPDF_Stream>(
+      DataVector<uint8_t>(std::begin(kContents), std::end(kContents)),
+      pdfium::MakeRetain<CPDF_Dictionary>());
+  RetainPtr<CPDF_Dictionary> page_dict(doc->CreateNewPage(0));
+  page_dict->SetNewFor<CPDF_Reference>("Contents", doc.get(),
+                                       stream->GetObjNum());
+
+  auto test_page = pdfium::MakeRetain<CPDF_Page>(doc.get(), page_dict);
+  test_page->ParseContent();
+  ASSERT_EQ(1u, test_page->GetPageObjectCount());
+
+  auto text_obj = std::make_unique<CPDF_TextObject>();
+  text_obj->mutable_text_state().SetFont(
+      CPDF_Font::GetStockFont(doc.get(), "Helvetica"));
+  text_obj->mutable_text_state().SetFontSize(12.0f);
+  text_obj->Transform(CFX_Matrix(1, 0, 0, 1, 10, 50));
+  text_obj->SetText("Hello World");
+  text_obj->SetDirty(true);
+  test_page->AppendPageObject(std::move(text_obj));
+
+  CPDF_PageContentGenerator generator(test_page.Get());
+  generator.GenerateContent();
+
+  RetainPtr<const CPDF_Array> contents = page_dict->GetArrayFor("Contents");
+  ASSERT_TRUE(contents);
+  EXPECT_EQ(2u, contents->size());
+
+  auto reparsed_page = pdfium::MakeRetain<CPDF_Page>(doc.get(), page_dict);
+  reparsed_page->ParseContent();
+  ASSERT_EQ(2u, reparsed_page->GetPageObjectCount());
+
+  const CPDF_TextObject* text0 =
+      reparsed_page->GetPageObjectByIndex(0)->AsText();
+  const CPDF_TextObject* text1 =
+      reparsed_page->GetPageObjectByIndex(1)->AsText();
+  ASSERT_TRUE(text0);
+  ASSERT_TRUE(text1);
+
+  EXPECT_FLOAT_EQ(3.0f, text0->text_state().GetCharSpace());
+  EXPECT_FLOAT_EQ(5.0f, text0->text_state().GetWordSpace());
+  EXPECT_FLOAT_EQ(1.5f, text0->GetTextMatrix().a);
+  EXPECT_FLOAT_EQ(1.0f, text0->GetTextMatrix().d);
+  EXPECT_FLOAT_EQ(10.0f, text0->GetTextMatrix().e);
+  EXPECT_FLOAT_EQ(24.0f, text0->GetTextMatrix().f);
+
+  EXPECT_FLOAT_EQ(0.0f, text1->text_state().GetCharSpace());
+  EXPECT_FLOAT_EQ(0.0f, text1->text_state().GetWordSpace());
+  EXPECT_FLOAT_EQ(1.0f, text1->GetTextMatrix().a);
+  EXPECT_FLOAT_EQ(1.0f, text1->GetTextMatrix().d);
+  EXPECT_FLOAT_EQ(10.0f, text1->GetTextMatrix().e);
+  EXPECT_FLOAT_EQ(50.0f, text1->GetTextMatrix().f);
+}
+
 TEST_F(CPDFPageContentGeneratorTest, ProcessEmptyForm) {
   auto doc = std::make_unique<CPDF_TestDocument>();
   doc->CreateNewDoc();
@@ -596,7 +793,8 @@ TEST_F(CPDFPageContentGeneratorTest,
 
   EXPECT_EQ(kOriginalContents, GetStreamData(contents_array->GetStreamAt(0)));
   EXPECT_EQ(
-      "q\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j\n/FXE1 gs q 0 0 10 10 re f Q\nQ\n",
+      "q\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 Ts\n/FXE1 gs q 0 0 "
+      "10 10 re f Q\nQ\n",
       GetStreamData(contents_array->GetStreamAt(1)));
 
   ASSERT_EQ(2u, test_page->GetPageObjectCount());
@@ -640,7 +838,8 @@ TEST_F(CPDFPageContentGeneratorTest, GenerateContentBalancesUnmatchedSaves) {
 
   EXPECT_EQ(kOriginalContents, GetStreamData(contents_array->GetStreamAt(0)));
   EXPECT_EQ(
-      "q\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j\n/FXE1 gs q 0 0 10 10 re f Q\nQ\n",
+      "q\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 Ts\n/FXE1 gs q 0 0 "
+      "10 10 re f Q\nQ\n",
       GetStreamData(contents_array->GetStreamAt(1)));
 
   ASSERT_EQ(2u, test_page->GetPageObjectCount());
@@ -693,7 +892,8 @@ TEST_F(CPDFPageContentGeneratorTest,
   EXPECT_EQ(kStream0, GetStreamData(contents_array->GetStreamAt(0)));
   EXPECT_EQ(kStream1, GetStreamData(contents_array->GetStreamAt(1)));
   EXPECT_EQ(
-      "q\n1 0 0 1 -50 -50 cm\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j\n/FXE1 gs "
+      "q\n1 0 0 1 -50 -50 cm\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 "
+      "Ts\n/FXE1 gs "
       "q 0 0 10 10 re f Q\nQ\n",
       GetStreamData(contents_array->GetStreamAt(2)));
 
@@ -719,11 +919,13 @@ TEST_F(CPDFPageContentGeneratorTest,
   ASSERT_EQ(3u, contents_array->size());
   EXPECT_EQ(kStream0, GetStreamData(contents_array->GetStreamAt(0)));
   EXPECT_EQ(
-      "q\n1 0 0 1 -50 -50 cm\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j\n/FXE1 gs "
+      "q\n1 0 0 1 -50 -50 cm\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 "
+      "Ts\n/FXE1 gs "
       "q 0 0 0 rg 0 0 0 RG 1 0 0 1 50 50 cm 30 30 10 10 re f Q\nQ\n",
       GetStreamData(contents_array->GetStreamAt(1)));
   EXPECT_EQ(
-      "q\n1 0 0 1 -50 -50 cm\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j\n/FXE1 gs "
+      "q\n1 0 0 1 -50 -50 cm\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 "
+      "Ts\n/FXE1 gs "
       "q 0 0 10 10 re f Q\nQ\n",
       GetStreamData(contents_array->GetStreamAt(2)));
 }
@@ -774,7 +976,8 @@ TEST_F(CPDFPageContentGeneratorTest,
 
   EXPECT_EQ(kStream1, GetStreamData(contents_array->GetStreamAt(0)));
   EXPECT_EQ(
-      "q\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j\n/FXE1 gs q 0 0 10 10 re f Q\nQ\n",
+      "q\n0 0 0 RG 0 0 0 rg 1 w 0 J 0 j 0 Tc 0 Tw 100 Tz 0 Ts\n/FXE1 gs q 0 0 "
+      "10 10 re f Q\nQ\n",
       GetStreamData(contents_array->GetStreamAt(1)));
 
   ASSERT_EQ(2u, test_page->GetPageObjectCount());
