@@ -8,6 +8,7 @@
 #
 # The checkout and the build live in the Docker volume "pdfium-build" (mounted at /work), the repository is bound at
 # /src. The last line of output is always "test.sh: done, exit <code>".
+# When DEPS differs from the one last synced (another release), the run syncs and builds from a clean out/Release.
 # The modes --in-container and --in-container-format are only called by this script itself.
 
 set -euo pipefail
@@ -137,6 +138,10 @@ if [ -s /tmp/changes.patch ]; then
 fi
 
 if ! cmp -s DEPS /work/DEPS.synced; then
+  # Another release (or the first run): build from a clean out/Release, so no output of the previous release is
+  # reused.
+  echo "test.sh: DEPS changed, syncing and building from a clean out/Release"
+  rm -rf out/Release
   (cd /work && gclient sync --no-history --shallow)
   python3 build/linux/sysroot_scripts/install-sysroot.py --arch=amd64
   cp DEPS /work/DEPS.synced

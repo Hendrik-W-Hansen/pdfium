@@ -1,8 +1,8 @@
 # Building and packaging the patched PDFium
 
-Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. The CI build and the
-packaging have not been run yet; epic 035 in the app does it and records the results (how long a build takes,
-the package's place, the checks).
+Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. Updated on 2026-12-12 with the
+baseline on `chromium/8206`. The CI build and the packaging have not been run yet; epic 035 in the app does it and
+records the results (how long a build takes, the package's place, the checks).
 
 ## How the app gets PDFium today
 
@@ -69,6 +69,10 @@ the `[  FAILED  ]` lines of each binary.
 
 - Times (24 CPUs): the first full run, with depot_tools, `gclient sync` and the build of 1593 steps, took about
   5 minutes (16:19 to 16:24); a run with nothing to rebuild and a filter takes about 3 seconds.
+- When `DEPS` differs from the one last synced in the volume (`/work/DEPS.synced`), as after a move to another
+  release, the script prints `test.sh: DEPS changed, syncing and building from a clean out/Release`, removes
+  `out/Release`, runs `gclient sync` and builds everything again. The move from 8100 to 8206 took 11 minutes (00:43
+  to 00:54, 2026-12-12).
 - The volume `pdfium-build` takes 8.5 GB. To start over: `docker volume rm pdfium-build`.
 - The format mode needs one completed test run first. It uses `buildtools/linux64-format/clang-format` of the checkout
   (version 23.0.0git) and runs `git-clang-format --force ... HEAD -- <files>`, so it formats only the lines changed
@@ -78,8 +82,13 @@ the `[  FAILED  ]` lines of each binary.
 
 ### Baseline
 
-Run on 2026-12-10 on commit `90e757735` (its PDFium files are those of `ace16a13c`): `pdfium_unittests` 1133 tests
-passed, `pdfium_embeddertests` 883 tests passed. Failing tests: None.
+`chromium/8100`: run on 2026-12-10 on commit `90e757735` (its PDFium files are those of `ace16a13c`):
+`pdfium_unittests` 1133 tests passed, `pdfium_embeddertests` 883 tests passed. Failing tests: None.
+
+`chromium/8206`: run on 2026-12-12 on commit `4ab56ecde` of `openpdfstudio/8206` (its PDFium files are those of
+`upstream/chromium/8206` at `9469fd74d`; the commits on top hold only fork files): `pdfium_unittests` 1266 tests
+passed, `pdfium_embeddertests` 911 tests passed. Failing tests: None. `CPDFPageContentGeneratorTest` has 14 tests and
+`FPDFSaveWithFontSubsetEmbedderTest` 4 on this branch.
 
 ## Package
 
