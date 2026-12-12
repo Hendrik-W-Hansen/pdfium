@@ -13,8 +13,8 @@ Branch: openpdfstudio/8206
 
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
-| E1.1 | done | see git log | 1 |
-| E1.2 | pending | | |
+| E1.1 | done | 45feba978 | 1 |
+| E1.2 | in progress | | |
 | E1.3 | pending | | |
 
 ## Task E1.1
@@ -45,6 +45,11 @@ Branch: openpdfstudio/8206
 
 - [note] Where to start: for this task, "uncommitted changes" means only a HEAD commit whose subject (git log -1 --format=%s) is "Write Tc and Tw when generating text object content", or a change (staged or not) to a file outside openpdfstudio/ while git log --format=%s upstream/chromium/8206..HEAD has a line with that subject. A change outside openpdfstudio/ without that commit is a half-applied cherry-pick from a block: go to step 1, which restores it. The notes file and other files under openpdfstudio/ are not this task's work, so with none of those and no review files, go to step 1.
 - [note] Before step 6 (commit): if git status --short lists any file outside openpdfstudio/, or git log --format=%s upstream/chromium/8206..HEAD has no line "Write Tc and Tw when generating text object content", or git status --short -- openpdfstudio/tasks/owner-notes.md prints anything, do not commit; report STATUS: blocked.
+- [note] Patch commit: 8d22d401f Write Tc and Tw when generating text object content
+- [note] clang-format only split the six updated GenerateContent* strings into adjacent literals; no line of the four carried-over tests or of the generator changed.
+- [note] Revert check: with cpdf_pagecontentgenerator.cpp from upstream/chromium/8206, exactly 10 tests failed: the four new tests, the four GenerateContent* tests and SaveWithoutSubsetWithNewText/SaveWithSubsetWithNewText; the other 10 CPDFPageContentGeneratorTest tests and 2 other save tests passed. Generator restored from HEAD.
+- [note] Full run on 8206 with the patch: pdfium_unittests 1270 passed (baseline 1266 + 4), pdfium_embeddertests 911 passed (baseline), test.sh: done, exit 0. No further reset-caused failure.
+- [note] Recorded, awaiting commit.
 
 ## Task E1.3
 
