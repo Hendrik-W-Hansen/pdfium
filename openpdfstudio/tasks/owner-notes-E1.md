@@ -14,8 +14,8 @@ Branch: openpdfstudio/8206
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
 | E1.1 | done | 45feba978 | 1 |
-| E1.2 | in progress | | |
-| E1.3 | pending | | |
+| E1.2 | done | 8d22d401f (patch), a4b38cad9 (notes) | 1 |
+| E1.3 | in progress | | |
 
 ## Task E1.1
 
@@ -55,3 +55,4 @@ Branch: openpdfstudio/8206
 
 - [note] Where to start: for this task, "uncommitted changes" means only changes to CLAUDE.md, openpdfstudio/README.md, openpdfstudio/patches.md, openpdfstudio/updating.md or openpdfstudio/building.md. The notes file and other files under openpdfstudio/tasks/ are not this task's work, so with none of those five changed and no review files, go to step 1.
 - [note] Before step 6 (commit): if git status --short lists any file outside openpdfstudio/, other than CLAUDE.md, or git status --short -- openpdfstudio/tasks/owner-notes.md prints anything, do not commit; report STATUS: blocked.
+- [note] Recorded, awaiting commit.
