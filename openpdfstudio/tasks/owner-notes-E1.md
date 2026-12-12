@@ -9,13 +9,25 @@ replaces openpdfstudio/tasks/owner-notes.md for this run, which stays untouched)
 after each task; never push to upstream and never push openpdfstudio/8100.
 Branch: openpdfstudio/8206
 
+## Summary
+
+- E1.1 done, 45feba978: plain 8206 baseline, pdfium_unittests 1266 and pdfium_embeddertests 911 passed; 1 review round, no findings.
+- E1.2 done, patch 8d22d401f "Write Tc and Tw when generating text object content", notes a4b38cad9: 1270 unit and 911 embedder tests passed; the revert check failed exactly the 10 expected tests; 1 review round, no findings.
+- E1.3 done, b2852da49: CLAUDE.md, README, patches, updating and building notes updated for 8206 and the app after 036; 1 review round, no findings.
+
+Open items for the owner:
+- E1.1's task owner found Docker Desktop not running and started it itself before the full test run.
+- openpdfstudio/8206 already tracked origin/openpdfstudio/8206 (at 4ab56ecde) before the run, so every push was a plain fast-forward push; nothing went to upstream or openpdfstudio/8100.
+- No open low findings, disagreements or rulings.
+- openpdfstudio/tasks/owner-notes.md was not opened or changed.
+
 ## Progress
 
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
 | E1.1 | done | 45feba978 | 1 |
 | E1.2 | done | 8d22d401f (patch), a4b38cad9 (notes) | 1 |
-| E1.3 | in progress | | |
+| E1.3 | done | b2852da49 | 1 |
 
 ## Task E1.1
 
@@ -38,7 +50,7 @@ Branch: openpdfstudio/8206
   [  PASSED  ] 4 tests.
   test.sh: done, exit 0
 - [note] CPDFPageContentGeneratorTest has 14 tests and FPDFSaveWithFontSubsetEmbedderTest 4 on 8206.
-- [note] Recorded, awaiting commit.
+- [note] Recorded; committed in 45feba978.
 
 
 ## Task E1.2
@@ -49,10 +61,10 @@ Branch: openpdfstudio/8206
 - [note] clang-format only split the six updated GenerateContent* strings into adjacent literals; no line of the four carried-over tests or of the generator changed.
 - [note] Revert check: with cpdf_pagecontentgenerator.cpp from upstream/chromium/8206, exactly 10 tests failed: the four new tests, the four GenerateContent* tests and SaveWithoutSubsetWithNewText/SaveWithSubsetWithNewText; the other 10 CPDFPageContentGeneratorTest tests and 2 other save tests passed. Generator restored from HEAD.
 - [note] Full run on 8206 with the patch: pdfium_unittests 1270 passed (baseline 1266 + 4), pdfium_embeddertests 911 passed (baseline), test.sh: done, exit 0. No further reset-caused failure.
-- [note] Recorded, awaiting commit.
+- [note] Recorded; committed in a4b38cad9.
 
 ## Task E1.3
 
 - [note] Where to start: for this task, "uncommitted changes" means only changes to CLAUDE.md, openpdfstudio/README.md, openpdfstudio/patches.md, openpdfstudio/updating.md or openpdfstudio/building.md. The notes file and other files under openpdfstudio/tasks/ are not this task's work, so with none of those five changed and no review files, go to step 1.
 - [note] Before step 6 (commit): if git status --short lists any file outside openpdfstudio/, other than CLAUDE.md, or git status --short -- openpdfstudio/tasks/owner-notes.md prints anything, do not commit; report STATUS: blocked.
-- [note] Recorded, awaiting commit.
+- [note] Recorded; committed in b2852da49.
