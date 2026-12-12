@@ -1,12 +1,13 @@
 # The Open PDF Studio fork of PDFium
 
-Written on 2026-12-10.
+Written on 2026-12-10. Updated on 2026-12-12 for the move to `chromium/8206`.
 
 ## Why the fork exists
 
-Open PDF Studio is a free PDF editor for Windows (later macOS and Linux) built on PDFium through the `PDFiumCore`
-bindings. Its rule is "PDFium only": the app never writes PDF objects or content streams by hand (epic 014, decision
-5). Some things PDFium does not do the way the app needs, and the cheapest fix is a small patch to PDFium itself:
+Open PDF Studio is a free PDF editor for Windows (later macOS and Linux) built on PDFium through its own C#
+bindings (`[LibraryImport]`, since app epic 036). Its rule is "PDFium only": the app never writes PDF objects or
+content streams by hand (epic 014, decision 5). Some things PDFium does not do the way the app needs, and the
+cheapest fix is a small patch to PDFium itself:
 
 - **Character and word spacing are lost.** When PDFium rewrites a page's content stream (after a page object is
   edited, moved or deleted), every text object in that stream loses its `Tc` and `Tw`, so the text shifts. This is the
@@ -30,8 +31,9 @@ repository can be checked out by the build without a token.
 ## Branches
 
 - `openpdfstudio/<build>`: our patches on top of `upstream/chromium/<build>`, one branch per PDFium release we build.
-  Today: `openpdfstudio/8100` on `chromium/8100`, the release that `PDFiumCore` 157.0.8100 (the version the app
-  uses) is generated from.
+  Today: `openpdfstudio/8206` on `chromium/8206`, the release the app uses (`bblanchon.PDFium.Win32`, `.Linux` and
+  `.macOS` 161.0.8206, referenced directly since app epic 036; our own package from it replaces them, fork epic E2).
+  `openpdfstudio/8100` on `chromium/8100` is the branch before the move; it is kept on `origin` unchanged.
 - Old `openpdfstudio/*` branches are kept, so a binary the app shipped can always be rebuilt.
 - `main` and `chromium/*` are Google's and only exist as `upstream/...` remote branches (a local `main` may track
   `upstream/main` for reading; it is never pushed).

@@ -30,9 +30,11 @@ In the app repository, the plan is in `tasks/roadmap.md` ("Patched PDFium", epic
   patches, so a patch can be cherry-picked or uploaded on its own.
 - **Keep the patches small.** Every patch must be carried to each new release. Do not reformat, rename or refactor
   Google's code around a change.
-- **No new public functions without the owner's ruling.** The app calls PDFium through the C# bindings of
-  `PDFiumCore`, which are generated from the public headers of the same release; a new exported function needs its own
-  `[DllImport]` in the app and a decision. Patches that only change behaviour behind existing functions are preferred.
+- **No new public functions without the owner's ruling.** The app calls PDFium through its own C# bindings:
+  `[LibraryImport]` declarations in `OpenPdfStudio.Core/Pdfium/Native/`, written by hand from PDFium's public
+  headers. A new exported function means one more `[LibraryImport]` there, which the app's test
+  `Every_binding_is_exported` checks against the loaded binary, and a decision. Patches that only change behaviour
+  behind existing functions are preferred.
 - **Do not build locally unless asked.** A build needs depot_tools, `gclient sync` and many GB; the normal build is in
   GitHub Actions (see `openpdfstudio/building.md`).
 - **Commits and pushes only when the owner asks.** End commit messages with the attribution line the session gives.

@@ -1,16 +1,21 @@
 # Building and packaging the patched PDFium
 
 Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. Updated on 2026-12-12 with the
-baseline on `chromium/8206`. The CI build and the packaging have not been run yet; epic 035 in the app does it and
-records the results (how long a build takes, the package's place, the checks).
+baseline on `chromium/8206`. Updated on 2026-12-12 for app epic 036 ("How the app gets PDFium today"); "Build",
+"Package" and "Use in the app" still describe `chromium/8100` and `PDFiumCore` and are rewritten by fork epic E2. The
+CI build and the packaging have not been run yet; epic 035 in the app does it and records the results (how long a
+build takes, the package's place, the checks).
 
 ## How the app gets PDFium today
 
-`OpenPdfStudio.Core.csproj` references only `PDFiumCore` 157.0.8100 (the C# bindings). `PDFiumCore` depends on
-`bblanchon.PDFium.Win32`, `.Linux` and `.macOS` 157.0.8100 (a minimum version, not an exact pin), which carry the
-native binaries built by [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) from
-`chromium/8100`. NuGet copies `runtimes/win-x64/native/pdfium.dll` into the build and publish output; the installer
-and the MSIX take it from there.
+`OpenPdfStudio.Core.csproj` references `bblanchon.PDFium.Win32`, `.Linux` and `.macOS` 161.0.8206 directly (app
+epic 036), which carry the native binaries built by
+[bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) from `chromium/8206`. The app calls PDFium
+through its own bindings (`[LibraryImport]` in `OpenPdfStudio.Core/Pdfium/Native/`); `PDFiumCore` is gone. NuGet
+copies `runtimes/win-x64/native/pdfium.dll` into the build and publish output; the installer and the MSIX take it
+from there. Two app tests check the binary: `Every_binding_is_exported` (each binding is exported by the loaded
+`pdfium.dll`) and `Loaded_pdfium_is_the_expected_build` (its file version is `161.0.8206.0`, `ExpectedPdfiumVersion` in
+`NativeBindingTests`).
 
 ## Build: a fork of pdfium-binaries that checks out this repository
 
