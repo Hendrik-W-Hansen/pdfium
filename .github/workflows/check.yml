@@ -234,10 +234,14 @@ jobs:
           }
           RESULT=0
           for T in $TARGETS; do
+            # A single matching artifact may be extracted without its own folder.
+            OURS_DIR="ours/pdfium-$T"
+            [ -d "$OURS_DIR" ] || OURS_DIR=ours
+            find "$OURS_DIR" -maxdepth 2 | head -n 20
             gh release download "$STOCK_TAG" -R bblanchon/pdfium-binaries -p "pdfium-$T.tgz" -D stock-download
             mkdir -p "stock/pdfium-$T"
             tar xzf "stock-download/pdfium-$T.tgz" -C "stock/pdfium-$T"
-            list_exports "$T" "ours/pdfium-$T" > "exports/ours-$T.txt"
+            list_exports "$T" "$OURS_DIR" > "exports/ours-$T.txt"
             list_exports "$T" "stock/pdfium-$T" > "exports/stock-$T.txt"
             OURS=$(wc -l < "exports/ours-$T.txt")
             STOCK=$(wc -l < "exports/stock-$T.txt")
