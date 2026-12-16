@@ -3,6 +3,7 @@ name: Build all
 # Builds the branch it is started on (openpdfstudio/<build>) for win-x64,
 # linux-x64 and mac-arm64 with build.yml, then checks the three binaries
 # against bblanchon's stock build of chromium/<build> with check.yml.
+# It then packs OpenPdfStudio.PDFium and, with release on, publishes the GitHub release openpdfstudio/<version>.
 # Modelled on .github/workflows/build-all.yml of bblanchon/pdfium-binaries.
 # Start it with: gh workflow run build-all.yml --ref openpdfstudio/<build> -f version=<version>
 
@@ -12,6 +13,11 @@ on:
       version:
         description: Version (<major>.0.<build>.<n>, for example 161.0.8206.1)
         required: true
+      release:
+        description: Publish the GitHub release openpdfstudio/<version>
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -34,6 +40,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.event.inputs.version }}
+          RELEASE: ${{ github.event.inputs.release }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF_TYPE" != "branch" ]; then
@@ -51,6 +58,9 @@ jobs:
           NAME=$(gh release view "$STOCK_TAG" -R bblanchon/pdfium-binaries --json name --jq .name)
           if [ "$NAME" != "PDFium $MAJOR.0.$BUILD.0" ]; then
             echo "::error::bblanchon/pdfium-binaries release $STOCK_TAG is '$NAME', not 'PDFium $MAJOR.0.$BUILD.0'"; exit 1
+          fi
+          if [ "$RELEASE" = "true" ] && git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/openpdfstudio/$VERSION" > /dev/null; then
+            echo "::error::tag openpdfstudio/$VERSION exists already; a new build takes the next version"; exit 1
           fi
           echo "stock_tag=$STOCK_TAG" >> "$GITHUB_OUTPUT"
           echo "Building $GITHUB_REPOSITORY $GITHUB_REF_NAME at $GITHUB_SHA as $VERSION; stock: bblanchon/pdfium-binaries $STOCK_TAG ($NAME)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -102,3 +112,134 @@ jobs:
       targets: win-x64 linux-x64 mac-arm64
       stock_tag: ${{ needs.resolve.outputs.stock_tag }}
       version: ${{ github.event.inputs.version }}
+
+  pack:
+    name: NuGet package
+    needs: [resolve, check]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ github.event.inputs.version }}
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: openpdfstudio/package
+      - name: Download the builds
+        uses: actions/download-artifact@v7
+        with:
+          pattern: pdfium-*
+          path: openpdfstudio/package/pack
+      - name: Collect the licences of the three builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p openpdfstudio/package/pack/licenses
+          for T in win-x64 linux-x64 mac-arm64; do
+            for F in openpdfstudio/package/pack/pdfium-$T/licenses/*; do
+              [ -e "openpdfstudio/package/pack/licenses/$(basename "$F")" ] || cp "$F" openpdfstudio/package/pack/licenses/
+            done
+          done
+          ls openpdfstudio/package/pack/licenses
+      - name: Pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/openpdfstudio/$VERSION"
+          nuget pack openpdfstudio/package/OpenPdfStudio.PDFium.nuspec -OutputDirectory out -NonInteractive \
+            -Properties "version=$VERSION;branch=$GITHUB_REF_NAME;commit=$GITHUB_SHA;releaseNotes=$NOTES" 2>&1 | tee pack.log
+          if grep -i 'warning' pack.log; then
+            echo "::error::nuget pack printed a warning"; exit 1
+          fi
+      - name: List the package
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "out/OpenPdfStudio.PDFium.$env:VERSION.nupkg"))
+          $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+          $zip.Dispose()
+          $entries | Sort-Object | ForEach-Object { "package entry: $_" }
+          $required = 'README.md', 'lib/native/_._', 'lib/netstandard2.0/_._', 'licenses/pdfium.txt',
+            'runtimes/win-x64/native/pdfium.dll', 'runtimes/linux-x64/native/libpdfium.so',
+            'runtimes/osx-arm64/native/libpdfium.dylib'
+          $licenses = @(Get-ChildItem openpdfstudio/package/pack/licenses -File | ForEach-Object { "licenses/$($_.Name)" })
+          foreach ($entry in $required + $licenses) {
+            if ($entries -notcontains $entry) { Write-Error "missing $entry"; exit 1 }
+          }
+          $packed = @($entries | Where-Object { $_ -like 'licenses/*' })
+          if ($packed.Count -ne $licenses.Count) {
+            Write-Error "licenses/ has $($packed.Count) files, the builds $($licenses.Count)"; exit 1
+          }
+          "licence files: $($licenses.Count), all packed"
+      - name: Upload the package
+        uses: actions/upload-artifact@v6
+        with:
+          name: nuget-package
+          path: out/*.nupkg
+
+  release:
+    name: Release
+    if: ${{ github.event.inputs.release == 'true' }}
+    needs: [resolve, check, pack]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # Create the release and its tag
+      actions: read # Download workflow artifacts
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ github.event.inputs.version }}
+      STOCK_TAG: ${{ needs.resolve.outputs.stock_tag }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Download the artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Make the archives and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir assets
+          for T in win-x64 linux-x64 mac-arm64; do
+            (cd "artifacts/pdfium-$T" && tar czf "../../assets/pdfium-$T.tgz" *)
+          done
+          cp "artifacts/nuget-package/OpenPdfStudio.PDFium.$VERSION.nupkg" assets/
+          (cd assets && sha256sum pdfium-*.tgz *.nupkg > SHA256SUMS && cat SHA256SUMS)
+      - name: Fetch the history of the built commit
+        uses: actions/checkout@v6
+        with:
+          path: history
+          fetch-depth: 200
+          persist-credentials: false
+          sparse-checkout: openpdfstudio/package
+      - name: Write the release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C history fetch -q --depth=200 https://pdfium.googlesource.com/pdfium.git "+refs/heads/$STOCK_TAG:refs/remotes/google/release"
+          BASE=$(git -C history merge-base refs/remotes/google/release "$GITHUB_SHA")
+          PATCHES=$(git -C history log --reverse --format='`%H` %s' "$BASE..$GITHUB_SHA" -- . ':(exclude)openpdfstudio' ':(exclude).github' ':(exclude)CLAUDE.md')
+          {
+            echo "PDFium $VERSION for Open PDF Studio: Google's PDFium with the Open PDF Studio patches, built for win-x64, linux-x64 and mac-arm64 (no V8, no XFA)."
+            echo
+            echo "- Repository: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "- Branch: \`$GITHUB_REF_NAME\`, commit built: \`$GITHUB_SHA\`"
+            echo "- Based on Google's \`$STOCK_TAG\` at \`$BASE\`"
+            echo "- Patch commits on top of it (fork files not counted):"
+            if [ -n "$PATCHES" ]; then echo "$PATCHES" | sed 's/^/  - /'; else echo "  - none"; fi
+            echo "- Built and checked in $RUN_URL against bblanchon/pdfium-binaries release \`$STOCK_TAG\`: the Tc/Tw check passed on all three targets and failed on the stock binaries, the export lists are the same, and \`pdfium.dll\` has file version $VERSION."
+            echo "- Build scripts: \`openpdfstudio/build/\`, copied from bblanchon/pdfium-binaries (MIT)."
+            echo
+            echo "Assets: pdfium-win-x64.tgz, pdfium-linux-x64.tgz and pdfium-mac-arm64.tgz (library, headers and licences, as built), the NuGet package OpenPdfStudio.PDFium $VERSION and SHA256SUMS. They are kept for good."
+          } > RELEASE.md
+          cat RELEASE.md
+      - name: Publish the release
+        shell: bash
+        run: |
+          gh release create "openpdfstudio/$VERSION" assets/* \
+            --target "$GITHUB_SHA" \
+            --title "PDFium $VERSION (Open PDF Studio)" \
+            --notes-file RELEASE.md
