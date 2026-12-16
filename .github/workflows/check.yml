@@ -237,7 +237,6 @@ jobs:
             # A single matching artifact may be extracted without its own folder.
             OURS_DIR="ours/pdfium-$T"
             [ -d "$OURS_DIR" ] || OURS_DIR=ours
-            find "$OURS_DIR" -maxdepth 2 | head -n 20
             gh release download "$STOCK_TAG" -R bblanchon/pdfium-binaries -p "pdfium-$T.tgz" -D stock-download
             mkdir -p "stock/pdfium-$T"
             tar xzf "stock-download/pdfium-$T.tgz" -C "stock/pdfium-$T"
