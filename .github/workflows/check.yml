@@ -19,6 +19,11 @@ on:
         type: string
         required: false
         default: win-x64 linux-x64 mac-arm64
+      tc_tw_targets:
+        description: Targets whose Tc/Tw check runs, separated by spaces (empty for all targets)
+        type: string
+        required: false
+        default: ''
       stock_tag:
         description: Release of bblanchon/pdfium-binaries to compare with (chromium/<build>)
         type: string
@@ -45,6 +50,11 @@ on:
         type: string
         required: false
         default: win-x64 linux-x64 mac-arm64
+      tc_tw_targets:
+        description: Targets whose Tc/Tw check runs, separated by spaces (empty for all targets)
+        type: string
+        required: false
+        default: ''
       stock_tag:
         description: Release of bblanchon/pdfium-binaries to compare with (chromium/<build>)
         type: string
@@ -79,6 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGETS: ${{ inputs.targets }}
+          TC_TW_TARGETS: ${{ inputs.tc_tw_targets }}
           STOCK_TAG: ${{ inputs.stock_tag }}
         run: |
           set -euo pipefail
@@ -90,6 +101,7 @@ jobs:
               mac-arm64) RUNNER=macos-15 ;;
               *) echo "::error::unknown target '$T'"; exit 1 ;;
             esac
+            [[ " ${TC_TW_TARGETS:-$TARGETS} " == *" $T "* ]] || continue
             JSON="$JSON${JSON:+,}{\"target\":\"$T\",\"runner\":\"$RUNNER\"}"
           done
           [ -n "$JSON" ] || { echo "::error::no targets"; exit 1; }
@@ -100,7 +112,7 @@ jobs:
             echo "::error::unexpected name '$NAME' of release $STOCK_TAG"; exit 1
           fi
           echo "stock_version=$STOCK_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Targets: $TARGETS; stock: bblanchon/pdfium-binaries $STOCK_TAG ($STOCK_VERSION)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Targets: $TARGETS (Tc/Tw check: ${TC_TW_TARGETS:-$TARGETS}); stock: bblanchon/pdfium-binaries $STOCK_TAG ($STOCK_VERSION)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   tc_tw:
     name: Tc/Tw ${{ matrix.target }}

@@ -22,6 +22,11 @@ on:
         description: Targets to build, separated by spaces (a release needs all three)
         required: false
         default: win-x64 linux-x64 mac-arm64
+      skip_mac_tc_tw:
+        description: Leave out the Tc/Tw check of mac-arm64 (the build, the export comparison and the package stay)
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -123,6 +128,7 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       targets: ${{ github.event.inputs.targets }}
+      tc_tw_targets: ${{ github.event.inputs.skip_mac_tc_tw == 'true' && 'win-x64 linux-x64' || github.event.inputs.targets }}
       stock_tag: ${{ needs.resolve.outputs.stock_tag }}
       version: ${{ github.event.inputs.version }}
 
@@ -210,6 +216,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ github.event.inputs.version }}
+      SKIP_MAC_TC_TW: ${{ github.event.inputs.skip_mac_tc_tw }}
       STOCK_TAG: ${{ needs.resolve.outputs.stock_tag }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -249,7 +256,8 @@ jobs:
             echo "- Based on Google's \`$STOCK_TAG\` at \`$BASE\`"
             echo "- Patch commits on top of it (fork files not counted):"
             if [ -n "$PATCHES" ]; then echo "$PATCHES" | sed 's/^/  - /'; else echo "  - none"; fi
-            echo "- Built and checked in $RUN_URL against bblanchon/pdfium-binaries release \`$STOCK_TAG\`: the Tc/Tw check passed on all three targets and failed on the stock binaries, the export lists are the same, and \`pdfium.dll\` has file version $VERSION."
+            if [ "$SKIP_MAC_TC_TW" = "true" ]; then TCTW="the Tc/Tw check passed on win-x64 and linux-x64 and failed on their stock binaries (it was not run on mac-arm64)"; else TCTW="the Tc/Tw check passed on all three targets and failed on the stock binaries"; fi
+            echo "- Built and checked in $RUN_URL against bblanchon/pdfium-binaries release \`$STOCK_TAG\`: $TCTW, the export lists are the same, and \`pdfium.dll\` has file version $VERSION."
             echo "- Build scripts: \`openpdfstudio/build/\`, copied from bblanchon/pdfium-binaries (MIT)."
             echo
             echo "Assets: pdfium-win-x64.tgz, pdfium-linux-x64.tgz and pdfium-mac-arm64.tgz (library, headers and licences, as built), the NuGet package OpenPdfStudio.PDFium $VERSION and SHA256SUMS. They are kept for good."
