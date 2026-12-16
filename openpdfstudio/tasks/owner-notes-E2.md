@@ -10,8 +10,8 @@ Branch: openpdfstudio/8206
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
 | E2.1 | done | 1d5575ce4 | 1 |
-| E2.2 | in progress | | |
-| E2.3 | pending | | |
+| E2.2 | done | bda12c93c | 1 |
+| E2.3 | in progress | | |
 | E2.4 | pending | | |
 | E2.5 | pending | | |
 | E2.6 | pending | | |
@@ -83,9 +83,45 @@ Branch: openpdfstudio/8206
 
 ## Task E2.3
 
+- E2.3 base: bda12c93c
+
 - [note] Where to start: this task's work is committed and pushed by the worker (D2). For this task, "uncommitted changes" means only uncommitted changes to files outside openpdfstudio/tasks/, or commits after the commit named in the line "E2.3 base:" of this section. The notes file and other files under openpdfstudio/tasks/ are not this task's work; with neither of those and no review files, go to step 1.
 - [note] Before step 6 (commit): after git fetch origin, do not commit, and report STATUS: blocked, if git status --short lists anything outside openpdfstudio/tasks/, or git status --short -- openpdfstudio/tasks/owner-notes.md openpdfstudio/tasks/owner-notes-E1.md prints anything, or git rev-parse HEAD differs from git rev-parse origin/openpdfstudio/8206, or git log --format=%h <base>..HEAD -- . ':(exclude)openpdfstudio' ':(exclude).github' ':(exclude)CLAUDE.md' prints anything, with <base> from the line "E2.3 base:" of this section.
 - [note] Review: this task's change is committed and pushed by the worker (D2). Review git diff <base>..HEAD and git log <base>..HEAD, with <base> from the line "E2.3 base:" in this section, against the task file, together with the run evidence in this section. The uncommitted changes are only the run's notes and task files. The build and tests of this task are its recorded GitHub Actions runs: verify them yourself with gh run view <id> -R Hendrik-W-Hansen/pdfium --json conclusion,headSha,jobs and the log greps of the task file (for E2.5 also gh release view openpdfstudio/161.0.8206.1 -R Hendrik-W-Hansen/pdfium and git ls-remote origin 'refs/tags/*'), and check that the headSha of each last green run is the reviewed HEAD, or, where the task file lets a fix go without a new run, that git diff --name-only <headSha> HEAD lists only the files it allows. Never start a workflow run, rerun one, or create, edit or delete a release or tag.
+- [note] E2.3 green run: https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49791515230 (id 49791515230)
+- [note] Run of build-all.yml on openpdfstudio/8206 at 0f221578e41108b483f346f5d9c1e024bbfc8f62, input version=161.0.8206.1; 2026-12-16T12:00:16Z to 2026-12-16T12:14:39Z, 14.4 min, success
+  Times: Windows x64 13.3 min, Linux x64 6.8 min, macOS ARM64 7.0 min (bblanchon 2026-12-09: 14.2, 8.6, 7.7); Check 0.8 min (longest Check job, Exports)
+  Resolve	success	12:00:22Z	12:00:29Z	0.1 min
+  macOS ARM64 / Build	success	12:00:32Z	12:07:33Z	7 min
+  Linux x64 / Build	success	12:00:31Z	12:07:21Z	6.8 min
+  Windows x64 / Build	success	12:00:31Z	12:13:48Z	13.3 min
+  Check / Setup	success	12:13:51Z	12:13:57Z	0.1 min
+  Check / Exports	success	12:13:51Z	12:14:38Z	0.8 min
+  Check / Tc/Tw win-x64	success	12:13:59Z	12:14:36Z	0.6 min
+  Check / Tc/Tw mac-arm64	success	12:14:01Z	12:14:19Z	0.3 min
+  Check / Tc/Tw linux-x64	success	12:14:00Z	12:14:10Z	0.2 min
+  Building Hendrik-W-Hansen/pdfium openpdfstudio/8206 at 0f221578e41108b483f346f5d9c1e024bbfc8f62 as 161.0.8206.1; stock: bblanchon/pdfium-binaries chromium/8206 (PDFium 161.0.8206.0)
+  check_tc_tw win-x64 stock: exit 1 (expected 1) (Tc 83.84 -> 56.84, Tw 65.18 -> 60.18, FAIL, spacing lost)
+  check_tc_tw win-x64 ours: exit 0 (expected 0) (Tc 83.84 -> 83.84, Tw 65.18 -> 65.18, PASS)
+  check_tc_tw mac-arm64 stock: exit 1 (expected 1) (Tc 83.84 -> 56.84, Tw 65.18 -> 60.18, FAIL)
+  check_tc_tw mac-arm64 ours: exit 0 (expected 0) (Tc 83.84 -> 83.84, Tw 65.18 -> 65.18, PASS)
+  check_tc_tw linux-x64 stock: exit 1 (expected 1) (Tc 84.06 -> 57.06, Tw 65.40 -> 60.40, FAIL)
+  check_tc_tw linux-x64 ours: exit 0 (expected 0) (Tc 84.06 -> 84.06, Tw 65.40 -> 65.40, PASS)
+  pdfium.dll file version stock: 161.0.8206.0 (expected 161.0.8206.0)
+  pdfium.dll file version ours: 161.0.8206.1 (expected 161.0.8206.1)
+  exports win-x64: ours 471, stock 471, same set
+  exports linux-x64: ours 646, stock 646, same set
+  exports mac-arm64: ours 843, stock 843, same set
+  Each of the three builds: + gclient config --unmanaged https://github.com/Hendrik-W-Hansen/pdfium.git --custom-var checkout_configuration=minimal; + gclient sync -r origin/openpdfstudio/8206 --no-history --shallow; PDFium checked out at 0f221578e41108b483f346f5d9c1e024bbfc8f62; the run is for openpdfstudio/8206 at 0f221578e41108b483f346f5d9c1e024bbfc8f62
+  Local version info of the downloaded pdfium-win-x64 bin/pdfium.dll: FileVersion : 161.0.8206.1 / FileDescription : PDFium (compiled by github.com/Hendrik-W-Hansen/pdfium) / CompanyName : Google Inc.
+  Artifacts: pdfium-win-x64 4226199, pdfium-mac-arm64 3905792, export-lists 23162, pdfium-linux-x64 4130944
+- [note] E2.3 negative run (version 161.0.8206.0, expected to fail in Resolve): https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49794248099 (id 49794248099), head 0f221578e41108b483f346f5d9c1e024bbfc8f62, failure
+  Resolve failure; macOS ARM64, Linux x64, Windows x64, Check skipped
+  Resolve	Check the branch and the version	##[error]the version must be <major>.0.8206.<n> with n >= 1, not '161.0.8206.0'
+- [note] Commits: 0f221578e is HEAD, pushed; commits f52b294d6 (check.yml debug line removed) and 0f221578e (build-all.yml). Only one green run was needed; no failed runs.
+- [note] E2.2 F1 (debug find | head line in check.yml) fixed in this task: removed in a separate commit before the run; the green run's Exports job passed with it removed.
+- [open low] F1: check_tc_tw lines in the E2.3 record carry an appended width summary, not strictly verbatim (openpdfstudio/tasks/owner-notes-E2.md)
+- [note] Recorded, awaiting commit.
 
 ## Task E2.4
 
