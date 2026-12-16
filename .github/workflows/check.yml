@@ -1,0 +1,263 @@
+name: Check
+
+# Checks our PDFium builds against bblanchon's stock build of the same release
+# (bblanchon/pdfium-binaries, release chromium/<build>): the Tc/Tw check
+# (openpdfstudio/check) must pass on ours (exit 0) and fail on stock (exit 1);
+# the exported symbols of ours and stock must be the same set; pdfium.dll must
+# carry the expected file version.
+
+on:
+  workflow_call:
+    inputs:
+      artifact_run_id:
+        description: Run whose pdfium-<target> artifacts are checked (empty for this run)
+        type: string
+        required: false
+        default: ''
+      targets:
+        description: Targets, separated by spaces (win-x64 linux-x64 mac-arm64)
+        type: string
+        required: false
+        default: win-x64 linux-x64 mac-arm64
+      stock_tag:
+        description: Release of bblanchon/pdfium-binaries to compare with (chromium/<build>)
+        type: string
+        required: true
+      version:
+        description: Expected file version of our pdfium.dll (empty to skip)
+        type: string
+        required: false
+        default: ''
+      stock_only:
+        description: Check only the stock binaries
+        type: boolean
+        required: false
+        default: false
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: Run whose pdfium-<target> artifacts are checked (empty for this run)
+        type: string
+        required: false
+        default: ''
+      targets:
+        description: Targets, separated by spaces (win-x64 linux-x64 mac-arm64)
+        type: string
+        required: false
+        default: win-x64 linux-x64 mac-arm64
+      stock_tag:
+        description: Release of bblanchon/pdfium-binaries to compare with (chromium/<build>)
+        type: string
+        required: true
+        default: chromium/8206
+      version:
+        description: Expected file version of our pdfium.dll (empty to skip)
+        type: string
+        required: false
+        default: ''
+      stock_only:
+        description: Check only the stock binaries
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+jobs:
+  setup:
+    name: Setup
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.setup.outputs.matrix }}
+      stock_version: ${{ steps.setup.outputs.stock_version }}
+    steps:
+      - name: Targets and stock version
+        id: setup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGETS: ${{ inputs.targets }}
+          STOCK_TAG: ${{ inputs.stock_tag }}
+        run: |
+          set -euo pipefail
+          JSON=""
+          for T in $TARGETS; do
+            case "$T" in
+              win-x64) RUNNER=windows-2022 ;;
+              linux-x64) RUNNER=ubuntu-24.04 ;;
+              mac-arm64) RUNNER=macos-15 ;;
+              *) echo "::error::unknown target '$T'"; exit 1 ;;
+            esac
+            JSON="$JSON${JSON:+,}{\"target\":\"$T\",\"runner\":\"$RUNNER\"}"
+          done
+          [ -n "$JSON" ] || { echo "::error::no targets"; exit 1; }
+          echo "matrix={\"include\":[$JSON]}" >> "$GITHUB_OUTPUT"
+          NAME=$(gh release view "$STOCK_TAG" -R bblanchon/pdfium-binaries --json name --jq .name)
+          STOCK_VERSION="${NAME#PDFium }"
+          if [[ ! "$STOCK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::unexpected name '$NAME' of release $STOCK_TAG"; exit 1
+          fi
+          echo "stock_version=$STOCK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Targets: $TARGETS; stock: bblanchon/pdfium-binaries $STOCK_TAG ($STOCK_VERSION)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  tc_tw:
+    name: Tc/Tw ${{ matrix.target }}
+    needs: setup
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      actions: read # Download artifacts of another run
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ matrix.target }}
+      STOCK_TAG: ${{ inputs.stock_tag }}
+      STOCK_ONLY: ${{ inputs.stock_only }}
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: openpdfstudio/check
+      - name: Download our build (this run)
+        if: ${{ !inputs.stock_only && inputs.artifact_run_id == '' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: pdfium-${{ matrix.target }}
+          path: ours
+      - name: Download our build (run ${{ inputs.artifact_run_id }})
+        if: ${{ !inputs.stock_only && inputs.artifact_run_id != '' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: pdfium-${{ matrix.target }}
+          path: ours
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download the stock build
+        shell: bash
+        run: |
+          set -eo pipefail
+          gh release download "$STOCK_TAG" -R bblanchon/pdfium-binaries -p "pdfium-$TARGET.tgz" -D stock-download
+          mkdir stock
+          tar xzf "stock-download/pdfium-$TARGET.tgz" -C stock
+      - name: Build and run the check
+        shell: bash
+        run: |
+          set -eo pipefail
+          CMAKE_ARGS=()
+          EXE=check_tc_tw
+          case "$TARGET" in
+            win-x64) CMAKE_ARGS+=(-G "Visual Studio 17 2022" -A x64); EXE=Release/check_tc_tw.exe ;;
+            mac-arm64) CMAKE_ARGS+=(-D CMAKE_OSX_ARCHITECTURES=arm64) ;;
+          esac
+          check() {
+            local SIDE=$1 EXPECTED=$2 CODE=0
+            PDFium_DIR="$PWD/$SIDE" cmake -S openpdfstudio/check -B "build-$SIDE" "${CMAKE_ARGS[@]}" \
+              || { echo "check_tc_tw $TARGET $SIDE: build failed"; return 1; }
+            cmake --build "build-$SIDE" --config Release \
+              || { echo "check_tc_tw $TARGET $SIDE: build failed"; return 1; }
+            "./build-$SIDE/$EXE" || CODE=$?
+            echo "check_tc_tw $TARGET $SIDE: exit $CODE (expected $EXPECTED)"
+            echo "- check_tc_tw $TARGET $SIDE: exit $CODE (expected $EXPECTED)" >> "$GITHUB_STEP_SUMMARY"
+            [ "$CODE" -eq "$EXPECTED" ]
+          }
+          RESULT=0
+          check stock 1 || RESULT=1
+          if [ "$STOCK_ONLY" != "true" ]; then
+            check ours 0 || RESULT=1
+          fi
+          exit $RESULT
+      - name: Check the pdfium.dll file version
+        if: ${{ matrix.target == 'win-x64' }}
+        shell: pwsh
+        env:
+          STOCK_VERSION: ${{ needs.setup.outputs.stock_version }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $failed = $false
+          $stock = (Get-Item stock/bin/pdfium.dll).VersionInfo.FileVersion
+          $line = "pdfium.dll file version stock: $stock (expected $env:STOCK_VERSION)"
+          $line; Add-Content $env:GITHUB_STEP_SUMMARY "- $line"
+          if ($stock -ne $env:STOCK_VERSION) { $failed = $true }
+          if ($env:STOCK_ONLY -ne 'true') {
+            $ours = (Get-Item ours/bin/pdfium.dll).VersionInfo.FileVersion
+            $expected = if ($env:VERSION) { $env:VERSION } else { 'not checked' }
+            $line = "pdfium.dll file version ours: $ours (expected $expected)"
+            $line; Add-Content $env:GITHUB_STEP_SUMMARY "- $line"
+            if ($env:VERSION -and $ours -ne $env:VERSION) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+  exports:
+    name: Exports
+    if: ${{ !inputs.stock_only }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write # Download artifacts of another run, upload the lists
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGETS: ${{ inputs.targets }}
+      STOCK_TAG: ${{ inputs.stock_tag }}
+    steps:
+      - name: Download our builds (this run)
+        if: ${{ inputs.artifact_run_id == '' }}
+        uses: actions/download-artifact@v7
+        with:
+          pattern: pdfium-*
+          path: ours
+      - name: Download our builds (run ${{ inputs.artifact_run_id }})
+        if: ${{ inputs.artifact_run_id != '' }}
+        uses: actions/download-artifact@v7
+        with:
+          pattern: pdfium-*
+          path: ours
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+      - name: Install the LLVM tools
+        run: sudo apt-get update && sudo apt-get install -y llvm
+      - name: Compare the export lists
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p exports
+          list_exports() {
+            case "$1" in
+              win-*) llvm-readobj --coff-exports "$2/bin/pdfium.dll" | sed -n 's/^ *Name: //p' ;;
+              linux-*) llvm-nm -D --defined-only --format=just-symbols "$2/lib/libpdfium.so" ;;
+              mac-*) llvm-nm -g --defined-only --format=just-symbols "$2/lib/libpdfium.dylib" ;;
+            esac | sort -u
+          }
+          RESULT=0
+          for T in $TARGETS; do
+            gh release download "$STOCK_TAG" -R bblanchon/pdfium-binaries -p "pdfium-$T.tgz" -D stock-download
+            mkdir -p "stock/pdfium-$T"
+            tar xzf "stock-download/pdfium-$T.tgz" -C "stock/pdfium-$T"
+            list_exports "$T" "ours/pdfium-$T" > "exports/ours-$T.txt"
+            list_exports "$T" "stock/pdfium-$T" > "exports/stock-$T.txt"
+            OURS=$(wc -l < "exports/ours-$T.txt")
+            STOCK=$(wc -l < "exports/stock-$T.txt")
+            for F in FPDF_InitLibrary FPDFPage_GenerateContent; do
+              if ! grep -Eqx "_?$F" "exports/ours-$T.txt"; then
+                echo "::error::$F is not in the export list of our $T build"; RESULT=1
+              fi
+            done
+            if diff "exports/stock-$T.txt" "exports/ours-$T.txt" > "exports/diff-$T.txt"; then
+              LINE="exports $T: ours $OURS, stock $STOCK, same set"
+            else
+              LINE="exports $T: ours $OURS, stock $STOCK, DIFFERENT (see exports/diff-$T.txt)"
+              cat "exports/diff-$T.txt"; RESULT=1
+            fi
+            echo "$LINE"; echo "- $LINE" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $RESULT
+      - name: Upload the export lists
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: export-lists
+          path: exports/
