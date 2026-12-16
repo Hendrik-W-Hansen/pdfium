@@ -1,10 +1,9 @@
 # Building and packaging the patched PDFium
 
 Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. Updated on 2026-12-12 with the
-baseline on `chromium/8206`. Updated on 2026-12-12 for app epic 036 ("How the app gets PDFium today"); "Build",
-"Package" and "Use in the app" still describe `chromium/8100` and `PDFiumCore` and are rewritten by fork epic E2. The
-CI build and the packaging have not been run yet; epic 035 in the app does it and records the results (how long a
-build takes, the package's place, the checks).
+baseline on `chromium/8206`. Updated on 2026-12-12 for app epic 036 ("How the app gets PDFium today"). Updated on
+2026-12-16 with the build in this repository, the checks, the release `openpdfstudio/161.0.8206.1` and the package
+`OpenPdfStudio.PDFium` (fork epic E2). App epic 035 takes the package into the app.
 
 ## How the app gets PDFium today
 
@@ -16,31 +15,96 @@ copies `runtimes/win-x64/native/pdfium.dll` into the build and publish output; t
 from there. Two app tests check the binary: `Every_binding_is_exported` (each binding is exported by the loaded
 `pdfium.dll`) and `Loaded_pdfium_is_the_expected_build` (its file version is `161.0.8206.0`, `ExpectedPdfiumVersion` in
 `NativeBindingTests`).
+Our package `OpenPdfStudio.PDFium` 161.0.8206.1 (below) replaces the three references in app epic 035
+(`## Use in the app`).
 
-## Build: a fork of pdfium-binaries that checks out this repository
+## Build in GitHub Actions
 
-pdfium-binaries (MIT) already builds PDFium for every platform in GitHub Actions. Fork it on GitHub (public, so the
-macOS runners are free) and change two things:
+The binaries are built, checked, packed and released by this repository's GitHub Actions (fork epic E2, built and
+run on 2026-12-16). The repository is public, so the runners are free, and no secret or token is needed.
 
-1. **Check out this fork instead of Google's PDFium.** `steps/02-checkout.sh` runs
-   `gclient config --unmanaged https://pdfium.googlesource.com/pdfium.git` and
-   `gclient sync -r "origin/${PDFium_BRANCH}" --no-history --shallow`. Point the URL at
-   `https://github.com/Hendrik-W-Hansen/pdfium.git` and pass `openpdfstudio/8100` as the workflow's `branch` input.
-   PDFium's `DEPS` still fetches its dependencies (build tools, FreeType, …) from Google, so nothing else moves.
-   Our patches are then in this repository's history, not in a patch file; pdfium-binaries' own patches in
-   `patches/` (shared library, public headers, Windows resources) still apply on top, as for the stock build.
-2. **Build only what the app ships.** Trim `.github/workflows/build-all.yml` to `win-x64` now (runner
-   `windows-2022`), and `linux-x64` and `mac-arm64` when the app goes to macOS and Linux (app epic 034). Keep
-   `enable_v8` false: no V8 and no XFA, as in the stock package. Turn off `trigger.yml` (the weekly build of the
-   newest release); keep `patch.yml` (it shows when pdfium-binaries' own patches stop applying).
+**The build files** are in `openpdfstudio/build/`. They are the build scripts of
+[bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) (MIT), copied from commit
+`e70c28b09ea0bd74b72f8a2f846d325e5c2c9982` (2026-12-13) with the same relative paths: `steps/00-environment.sh` to
+`09-test.sh`, the build patches for the three targets, `PDFiumConfig.cmake`, `example/`, `.gitattributes`,
+`.gitignore` and his `LICENSE`. Two lines are changed, and `openpdfstudio/build/README.md` says so and how to take
+in his later changes:
 
-Run "Build one" (`build-one.yml`) with `target_os` `win`, `target_cpu` `x64`, `branch` `openpdfstudio/8100` and a
-`version` such as `157.0.8100.1` (the last number counts our builds). The Windows build stamps that version into
-`pdfium.dll` (`patches/win/resources.rc`), so the app can check which binary it loaded.
+- `steps/02-checkout.sh`, line 3: the URL of PDFium comes from `PDFium_REPO_URL`, which `build.yml` sets to this
+  repository, so `gclient` checks out the branch of the run from GitHub (`DEPS` still fetches the dependencies from
+  Google);
+- `patches/win/resources.rc`: the `FileDescription` of `pdfium.dll` is `PDFium (compiled by
+  github.com/Hendrik-W-Hansen/pdfium)` (D3); `CompanyName` and the copyright stay Google's.
 
-The alternative, keeping our change as a patch file in the pdfium-binaries fork (`patches/openpdfstudio/*.patch`
-plus an `apply_patch` line in `steps/03-patch.sh`), also works, but then every update means editing diff files
-instead of a `git rebase` here.
+The build patches (shared library, public headers, Windows resources) stay patch files that the build applies; they
+never become commits in PDFium's code, so the patch commit (`patches.md`) is still the only commit in PDFium's own
+files. `enable_v8` is false: no V8 and no XFA, as in the stock package.
+
+**The workflows** are in `.github/workflows/`:
+
+- `build.yml`: reusable; builds one target (`version`, `target_os`, `target_cpu`) of the branch and commit the run is
+  for, and fails unless it built `$GITHUB_SHA`. Runners: `windows-2022`, `ubuntu-24.04`, `macos-15`.
+- `build-one.yml`: one target by hand (`version`, `target_os`, `target_cpu`), for trials.
+- `check.yml`: the checks of the next section, reusable and by hand (`artifact_run_id`, `targets`, `tc_tw_targets`,
+  `stock_tag`, `version`, `stock_only`).
+- `build-all.yml`: the whole build, with the inputs `version`, `release` (default false), `targets` (default all
+  three; only leaving out `mac-arm64` works end to end) and `skip_mac_tc_tw` (default false). Its jobs: `resolve`,
+  the three builds, `check`, `pack` and, with `release` on, `release` (below).
+
+`resolve` runs first and refuses, before anything is built: a run that is not on a branch `openpdfstudio/<build>`; a
+version that is not `<major>.0.<build>.<n>` with `n` of 1 or more; a `chromium/<build>` release of
+bblanchon/pdfium-binaries that is not named `PDFium <major>.0.<build>.0`; with `release` on, a tag
+`openpdfstudio/<version>` that exists already, or targets other than all three.
+
+**A run builds the branch and the commit it was started on.** `gclient` checks out `origin/<branch>` from this
+repository; if the branch moves during the run, the builds fail with "moved during the run". The `revinfo.json` in each
+archive names the commit.
+
+**How a run is started.** `workflow_dispatch` only offers workflows that are on the GitHub default branch, so the
+default branch is the branch being built: since 2026-12-14 `openpdfstudio/8206` (D1; `openpdfstudio/8100` stays on
+`origin` unchanged). Runs are started with `gh workflow run` and watched with `gh run watch`; `--log-failed` shows a
+failure:
+
+```bash
+gh workflow run build-one.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f version=161.0.8206.1 -f target_os=linux -f target_cpu=x64
+gh workflow run build-all.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f version=161.0.8206.1 -f release=false
+gh workflow run build-all.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f version=161.0.8206.1 -f release=true
+gh run watch <id> -R Hendrik-W-Hansen/pdfium --exit-status
+gh run view <id> -R Hendrik-W-Hansen/pdfium --log-failed
+```
+
+The first is a trial build of one target, the second builds, checks and packs without a release (the package is the
+run's artifact `nuget-package`), the third also publishes the release. The version `161.0.8206.1` was already
+released (below), so the next run of this branch takes `161.0.8206.2`.
+
+**Times measured** on 2026-12-16 (job durations in minutes as in the run records; the runs are
+`https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/<id>`):
+
+| Run | Windows x64 | Linux x64 | macOS ARM64 | Whole run |
+|---|---|---|---|---|
+| "Build one", linux-x64 (run 49788196353) | | 7.1 min | | 7.2 min |
+| `build-all.yml` (run 49791515230) | 13.3 min | 6.8 min | 7.0 min | 14.4 min |
+| release run (run 49837351335) | 12.8 min | 5.4 min | 5.8 min | 15 min |
+| bblanchon, stock build, 2026-12-09 | 14 min 13 s | 8 min 35 s | 7 min 40 s | |
+
+The builds run in parallel, so the whole run is the Windows build plus the checks (in the release run `Exports`
+20 s and Tc/Tw 42 s), `NuGet package` (22 s) and `Release` (15 s).
+
+**What was found on the way:**
+
+- The export comparison of `check.yml` looked for `ours/pdfium-linux-x64/lib/libpdfium.so`, but
+  `download-artifact` with a pattern puts a single artifact straight into `ours/`; fixed in the check (run
+  [49790336505](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49790336505) failed).
+- `nuget pack` printed no warning but packed no licence file with the wildcards `pack/licenses/*` and
+  `pack/licenses/*.*` on the Windows runner (runs 49794942051 and 49817590350); the nuspec now writes
+  `pack\licenses\*.*` with backslashes, and the `pack` job lists the package and fails when a licence file is missing.
+  The `pack` job also has an explicit `if:`, because the implicit `success()` skipped it when a build job upstream
+  was skipped.
+- GitHub-hosted macOS arm64 runners were not available in several runs on 2026-12-16 (jobs cancelled, "not acquired
+  by Runner"; runs 49797579394, 49805687306 and 49825840461). This is a capacity problem, not a build fault. See the
+  open item under "Checks".
+- The archive's `include/` holds `fpdfview.h.orig`, left by GNU `patch` because `public_headers.patch` applies with
+  offsets on `chromium/8206`. It comes from the unchanged scripts; the package takes no headers and leaves it out.
 
 ### Local build (only when needed)
 
@@ -49,6 +113,60 @@ build. Both need depot_tools, a `gclient sync` of many GB and Clang. On Windows,
 the local Visual Studio install. For patch work use the Docker build below (`## Local test build in Docker`); the unit
 tests are the fastest check:
 `pdfium_unittests --gtest_filter=CPDFPageContentGeneratorTest.*`.
+
+## Checks
+
+`check.yml` runs in every run of `build-all.yml` after the three builds, and by hand. It compares our binaries with
+the stock binaries of bblanchon/pdfium-binaries, release `chromium/<build>` (found by `resolve`).
+
+**The Tc/Tw check** is `openpdfstudio/check/check_tc_tw.c` (with a `CMakeLists.txt`), built against the headers and
+the library of each binary. It writes a one-page PDF in memory with two Helvetica text objects, `3 Tc (HelloWorld) Tj`
+and `5 Tw (Hello World) Tj`, loads it, changes the fill colour of the first object, calls `FPDFPage_GenerateContent`,
+saves to memory, loads the saved copy and compares the width of both objects before and after (within 0.01). Exit
+code 0: both widths kept; 1: a width changed (the spacing was lost); 2: the check could not run. It runs on our binary
+(must exit 0) and on bblanchon's stock archive (must exit 1), on `windows-2022`, `ubuntu-24.04` and `macos-15`.
+Measured in the run of 2026-12-16 ([49791515230](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49791515230)):
+
+| Target | Stock Tc width | Stock Tw width | Ours Tc width | Ours Tw width |
+|---|---|---|---|---|
+| win-x64 | 83.84 -> 56.84, exit 1 | 65.18 -> 60.18 | 83.84 -> 83.84, exit 0 | 65.18 -> 65.18 |
+| mac-arm64 | 83.84 -> 56.84, exit 1 | 65.18 -> 60.18 | 83.84 -> 83.84, exit 0 | 65.18 -> 65.18 |
+| linux-x64 | 84.06 -> 57.06, exit 1 | 65.40 -> 60.40 | 84.06 -> 84.06, exit 0 | 65.40 -> 65.40 |
+
+The stock binaries lose 27 pt of the Tc object's width and 5 pt of the Tw object's (at 12 pt), which is what the app
+measured; ours keep both.
+
+**Open item: the released mac-arm64 binary is not checked for Tc/Tw.** GitHub-hosted macOS arm64 runners were not
+available for the `Check / Tc/Tw mac-arm64` job in three runs (49797579394, 49805687306 and 49825840461; the job was
+cancelled without a runner). By the owner's ruling of 2026-12-16 the release
+`openpdfstudio/161.0.8206.1` was made with `skip_mac_tc_tw=true`: mac-arm64 is built, compared for exports and
+packed, but its Tc/Tw check was not run on the released binary, and the release notes say so. The check passed on
+mac-arm64 only in the earlier run 49791515230 (head `0f221578e`, version 161.0.8206.1 built then; same patch, other
+workflow files). A later release can run the full check (leave `skip_mac_tc_tw` at its default false) once a macOS
+arm64 runner is available; until then do not say that the mac-arm64 binary was checked.
+
+**The export comparison** lists the exported functions of our and the stock binary with the llvm tools on
+`ubuntu-24.04` and requires the same set per target, with `FPDF_InitLibrary` and `FPDFPage_GenerateContent` present.
+Counts (run 49791515230): win-x64 471, linux-x64 646, mac-arm64 843, ours and stock the same set. The release run's
+`Exports` job passed for all three targets.
+
+**The file version** of `pdfium.dll` is read from the Windows build: ours `161.0.8206.1`, stock `161.0.8206.0`.
+Opened on a downloaded artifact, it also shows `FileDescription` `PDFium (compiled by
+github.com/Hendrik-W-Hansen/pdfium)` and `CompanyName` `Google Inc.`.
+
+**`resolve` refuses a version that does not fit the branch**, before anything is built: version `161.0.8206.0` on
+`openpdfstudio/8206` failed in `Resolve` with "the version must be <major>.0.8206.<n> with n >= 1" and every other job
+was skipped (run [49794248099](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49794248099)).
+
+**`check.yml` can be started on its own** on another run's artifacts, for example:
+
+```bash
+gh workflow run check.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f artifact_run_id=<run id> -f targets=linux-x64 -f stock_tag=chromium/8206
+```
+
+and with `-f stock_only=true` it checks the stock binaries alone, which shows the Tc/Tw check failing on them (run
+[49790652663](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49790652663) did that for win-x64 and
+mac-arm64: exit 1 on both).
 
 ## Local test build in Docker
 
@@ -95,25 +213,108 @@ the `[  FAILED  ]` lines of each binary.
 passed, `pdfium_embeddertests` 911 tests passed. Failing tests: None. `CPDFPageContentGeneratorTest` has 14 tests and
 `FPDFSaveWithFontSubsetEmbedderTest` 4 on this branch.
 
-## Package
+## Release and package
 
-Copy `nuget/bblanchon.PDFium.Win32.nuspec` in the pdfium-binaries fork to our own id, for example
-`OpenPdfStudio.PDFium.Win32`, with only `win-x64`: `pdfium-win-x64/bin/pdfium.dll` →
-`runtimes/win-x64/native/pdfium.dll`. Add `.Linux` and `.macOS` with app epic 034. Where the package is hosted is
-the owner's choice (a local feed folder in the app repository, GitHub Packages or nuget.org); see the app's
-`tasks/roadmap.md`, "Patched PDFium".
+**The release** is `openpdfstudio/161.0.8206.1`, "PDFium 161.0.8206.1 (Open PDF Studio)", at
+`https://github.com/Hendrik-W-Hansen/pdfium/releases/tag/openpdfstudio/161.0.8206.1`, published
+2026-12-16T16:02:09Z by the run
+[49837351335](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49837351335) of `build-all.yml`
+(`version=161.0.8206.1`, `release=true` and `skip_mac_tc_tw=true`, 15 min, all jobs green).
+Its tag is on the commit built, `fcf9b45c2`
+(branch `openpdfstudio/8206`). Its five assets:
 
-## Use in the app
+| Asset | Size in bytes |
+|---|---|
+| `pdfium-win-x64.tgz` | 4139692 |
+| `pdfium-linux-x64.tgz` | 4048080 |
+| `pdfium-mac-arm64.tgz` | 3798344 |
+| `OpenPdfStudio.PDFium.161.0.8206.1.nupkg` | 11598030 |
+| `SHA256SUMS` | 365 |
 
-- Keep `PDFiumCore` at the version that matches the branch (157.0.8100 for `openpdfstudio/8100`).
-- Exclude the stock binaries and reference ours, in `OpenPdfStudio.Core.csproj`:
+The notes of the release name the repository, the branch and the commit built, Google's `chromium/8206` at
+`9469fd74d12d2ed03cbbf600962d95cb032bf7b9`, the patch commit `8d22d401f66007b24083f571fccd164cab690c1e` ("Write Tc and
+Tw when generating text object content"), the run, and that the Tc/Tw check passed on win-x64 and linux-x64 and failed
+on their stock binaries but was not run on mac-arm64 (see "Checks"). Releases, their tags and their assets are never
+deleted or changed, so the binary of any app version can be found again.
 
-  ```xml
-  <PackageReference Include="bblanchon.PDFium.Win32" Version="157.0.8100" ExcludeAssets="all" />
-  <PackageReference Include="OpenPdfStudio.PDFium.Win32" Version="157.0.8100.1" />
-  ```
+Fetch and verify it:
 
-  Two packages that both carry `runtimes/win-x64/native/pdfium.dll` conflict, so the exclusion is required. Check
-  that it also holds for the projects that get PDFium through `OpenPdfStudio.Core` (the app and both test projects),
-  in `bin` and in the publish output, for example with a test that reads the loaded `pdfium.dll`'s file version.
-- Update `THIRD-PARTY-NOTICES.md` and `installer/dependency-inventory.txt`: a modified PDFium, built from this fork.
+```bash
+gh release download openpdfstudio/161.0.8206.1 -R Hendrik-W-Hansen/pdfium -D <folder>
+(cd <folder> && sha256sum -c SHA256SUMS)
+```
+
+**The package** is `OpenPdfStudio.PDFium` 161.0.8206.1, packed by the `pack` job of `build-all.yml` from
+`openpdfstudio/package/OpenPdfStudio.PDFium.nuspec` (the job fails on any `nuget pack` warning, and on a missing
+required entry or licence file). Its layout (29 entries in the run without mac-arm64, 30 in the release):
+
+- `runtimes/win-x64/native/pdfium.dll`, `runtimes/linux-x64/native/libpdfium.so` and
+  `runtimes/osx-arm64/native/libpdfium.dylib`;
+- `lib/native/_._` and `lib/netstandard2.0/_._`, placeholders so that NuGet accepts a package with native files only;
+- `README.md`;
+- `licenses/`: 20 files, the union of the `licenses/` folders of the three builds (`pdfium.txt`, `abseil.txt`,
+  `agg23.txt`, `brotli.txt`, `dragonbox-Apache2-LLVM.txt`, `dragonbox-Boost.txt`, `fast_float.txt`, `freetype.txt`,
+  `harfbuzz.txt`, `highway.txt`, `icu.txt`, `lcms.txt`, `libjpeg_turbo.ijg`, `libjpeg_turbo.md`, `libopenjpeg.txt`,
+  `libpng.txt`, `libyuv.txt`, `llvm-libc.txt`, `simdutf.txt`, `zlib.txt`), checked against the builds in every run;
+- the licence expression `BSD-3-Clause AND Apache-2.0` and a `repository` element with the URL of this repository, the
+  branch and the commit built.
+
+There are no `build/` targets for .NET Framework or C++, no headers and no `.lib`.
+
+The `.tgz` archives also hold `include/`, `lib/pdfium.dll.lib` (Windows), `args.gn`, `revinfo.json`, `VERSION` and
+bblanchon's MIT `LICENSE` of the build scripts, which the package leaves out.
+
+**Test restores** (E2.4 and E2.5, a throwaway `net10.0` console with its own packages folder, the user's NuGet cache
+untouched): the package of the release puts `runtimes/linux-x64/native/libpdfium.so`,
+`runtimes/osx-arm64/native/libpdfium.dylib` and `runtimes/win-x64/native/pdfium.dll` in `bin/Debug/net10.0/runtimes/`,
+the `pdfium.dll` there and in the `win-x64` publish output has file version `161.0.8206.1`, and the program loads the
+library ("pdfium loaded"). E2.4's restore built with 0 warnings, so the `lib/` placeholders are kept (the epic's
+package-layout risk).
+
+## The next build
+
+**A fix on the same branch.** On a branch that gets no cherry-picks from Google (such as `chromium/8206`; see
+`updating.md`, "Take in a fix on the same release"), a fix to our patch is a new commit on `openpdfstudio/<build>`,
+pushed normally (`git push origin openpdfstudio/<build>`), never an amend, rebase or force push. A branch that does get
+cherry-picks is rebased and force-pushed as `updating.md` says; that rewrites the commits of earlier releases, which
+their tags keep. Either way every release's archives and package are kept for good and its tag keeps the commit it was
+built from, so the binary of any app version can be fetched again; `build-all.yml` builds only the tip of a branch, so
+an older release is fetched from its release, not rebuilt. Then run `build-all.yml` without `release` and check its
+package, and run it with the next free version (`161.0.8206.2`; `resolve` refuses a tag that exists) and
+`release=true`; the app then moves to that version. Leave `skip_mac_tc_tw` at false when a macOS arm64 runner is
+available, so that the mac-arm64 binary is checked too.
+
+**A new branch.** After `updating.md`, "Move to a new PDFium release": push `openpdfstudio/<build>`, make it the
+default branch (`gh repo edit Hendrik-W-Hansen/pdfium --default-branch openpdfstudio/<build>`, D1), compare
+pdfium-binaries since the commit recorded in `openpdfstudio/build/README.md` and take in what the three targets need,
+then build version `<major>.0.<build>.1`, where `<major>` is the first number of bblanchon's release name for
+`chromium/<build>` (`gh release view chromium/<build> -R bblanchon/pdfium-binaries --json name`, for example
+"PDFium 161.0.8206.0"). If bblanchon has no release of that build, `resolve` and the checks cannot compare: pick a
+build he released, or ask the owner. If "Apply patches" fails, take in his newer patches first.
+
+Each run's URL, times and results go into the run's notes; a new release replaces nothing, old releases stay.
+
+## Use in the app (hand-over to app epic 035)
+
+Written for app epic 035, which takes our package into the app:
+
+- Get `OpenPdfStudio.PDFium.161.0.8206.1.nupkg` from the release (command above) and verify it with `SHA256SUMS`. It
+  goes into the app's local feed folder, named in a new `nuget.config` of the app, and is committed there (epic D3;
+  the folder's name is app epic 035's choice).
+- In `OpenPdfStudio.Core.csproj`, one `<PackageReference Include="OpenPdfStudio.PDFium" Version="161.0.8206.1" />`
+  replaces the three `bblanchon.PDFium.Win32`, `.Linux` and `.macOS` references, with no `ExcludeAssets`: nothing else
+  then carries a PDFium binary (epic D1, D4).
+- `ExpectedPdfiumVersion` in `NativeBindingTests` (line 11) becomes `"161.0.8206.1"`. `Every_binding_is_exported`
+  should pass unchanged, since the export lists equal stock 161.0.8206.0 (471, 646 and 843 functions).
+- The licence files: the package's `licenses/` has two files that the app's `licenses/` folder lacks, `brotli.txt` and
+  `libyuv.txt` (bblanchon added them after the stock build; compared by file name on 2026-12-16). 035 takes the
+  package's licence files. The app's `licenses/pdfium-binaries.txt` (bblanchon's MIT notice, taken in app task 036.12)
+  stays: the binary is still built with pdfium-binaries' build scripts, build patches and `resources.rc` (MIT), whose
+  text is the `LICENSE` in each release archive, although the package leaves it out.
+- The osx-arm64 binary in the package was not checked for Tc/Tw (open item under "Checks"): when the app runs on
+  macOS, its spacing test is the first check of that binary, until a later release runs the check there.
+- The rest is app epic 035's: turning on `Character_and_word_spacing_survive_content_rewrites`,
+  `THIRD-PARTY-NOTICES.md` (a modified PDFium built from this repository; the licence texts are in the package's
+  `licenses/` and in each archive), the installer inventory, and checking `bin` and the publish output of the app and
+  both test projects.
+- For a later version, the same steps with the new version number.

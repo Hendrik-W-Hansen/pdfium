@@ -38,4 +38,7 @@ In the app repository, the plan is in `tasks/roadmap.md` ("Patched PDFium", epic
   behind existing functions are preferred.
 - **Do not build locally unless asked.** A build needs depot_tools, `gclient sync` and many GB; the normal build is in
   GitHub Actions (see `openpdfstudio/building.md`).
+- **Releases are made only by `build-all.yml` with `release` on**, tagged `openpdfstudio/<version>`. A published
+  release, its tag and its assets are never deleted or changed; a new build takes the next version
+  (`openpdfstudio/building.md`).
 - **Commits and pushes only when the owner asks.** End commit messages with the attribution line the session gives.
