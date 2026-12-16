@@ -18,6 +18,10 @@ on:
         type: boolean
         required: false
         default: false
+      targets:
+        description: Targets to build, separated by spaces (a release needs all three)
+        required: false
+        default: win-x64 linux-x64 mac-arm64
 
 permissions: {}
 
@@ -41,6 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.event.inputs.version }}
           RELEASE: ${{ github.event.inputs.release }}
+          TARGETS: ${{ github.event.inputs.targets }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF_TYPE" != "branch" ]; then
@@ -62,12 +67,16 @@ jobs:
           if [ "$RELEASE" = "true" ] && git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/openpdfstudio/$VERSION" > /dev/null; then
             echo "::error::tag openpdfstudio/$VERSION exists already; a new build takes the next version"; exit 1
           fi
+          if [ "$RELEASE" = "true" ] && [ "$TARGETS" != "win-x64 linux-x64 mac-arm64" ]; then
+            echo "::error::a release needs the targets 'win-x64 linux-x64 mac-arm64', not '$TARGETS'"; exit 1
+          fi
           echo "stock_tag=$STOCK_TAG" >> "$GITHUB_OUTPUT"
           echo "Building $GITHUB_REPOSITORY $GITHUB_REF_NAME at $GITHUB_SHA as $VERSION; stock: bblanchon/pdfium-binaries $STOCK_TAG ($NAME)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   win_x64:
     name: Windows x64
     needs: resolve
+    if: ${{ contains(github.event.inputs.targets, 'win-x64') }}
     permissions:
       contents: read
       actions: write # Upload workflow artifacts
@@ -80,6 +89,7 @@ jobs:
   linux_x64:
     name: Linux x64
     needs: resolve
+    if: ${{ contains(github.event.inputs.targets, 'linux-x64') }}
     permissions:
       contents: read
       actions: write # Upload workflow artifacts
@@ -92,6 +102,7 @@ jobs:
   mac_arm64:
     name: macOS ARM64
     needs: resolve
+    if: ${{ contains(github.event.inputs.targets, 'mac-arm64') }}
     permissions:
       contents: read
       actions: write # Upload workflow artifacts
@@ -104,12 +115,14 @@ jobs:
   check:
     name: Check
     needs: [resolve, win_x64, linux_x64, mac_arm64]
+    # A target that is not asked for is skipped; one that is asked for must succeed.
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.win_x64.result) && contains(fromJSON('["success","skipped"]'), needs.linux_x64.result) && contains(fromJSON('["success","skipped"]'), needs.mac_arm64.result) }}
     permissions:
       contents: read
       actions: write # Download and upload workflow artifacts
     uses: ./.github/workflows/check.yml
     with:
-      targets: win-x64 linux-x64 mac-arm64
+      targets: ${{ github.event.inputs.targets }}
       stock_tag: ${{ needs.resolve.outputs.stock_tag }}
       version: ${{ github.event.inputs.version }}
 
@@ -121,6 +134,7 @@ jobs:
       contents: read
     env:
       VERSION: ${{ github.event.inputs.version }}
+      TARGETS: ${{ github.event.inputs.targets }}
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v6
@@ -137,7 +151,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p openpdfstudio/package/pack/licenses
-          for T in win-x64 linux-x64 mac-arm64; do
+          for T in $TARGETS; do
             for F in openpdfstudio/package/pack/pdfium-$T/licenses/*; do
               [ -e "openpdfstudio/package/pack/licenses/$(basename "$F")" ] || cp "$F" openpdfstudio/package/pack/licenses/
             done
@@ -148,7 +162,10 @@ jobs:
         run: |
           set -euo pipefail
           NOTES="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/openpdfstudio/$VERSION"
-          nuget pack openpdfstudio/package/OpenPdfStudio.PDFium.nuspec -OutputDirectory out -NonInteractive \
+          NUSPEC=openpdfstudio/package/OpenPdfStudio.PDFium.nuspec
+          # Only a test package leaves a target out; a release has all three (see resolve).
+          [[ " $TARGETS " == *" mac-arm64 "* ]] || { sed '/<file .*osx-arm64/d' "$NUSPEC" > openpdfstudio/package/test.nuspec; NUSPEC=openpdfstudio/package/test.nuspec; }
+          nuget pack "$NUSPEC" -OutputDirectory out -NonInteractive \
             -Properties "version=$VERSION;branch=$GITHUB_REF_NAME;commit=$GITHUB_SHA;releaseNotes=$NOTES" 2>&1 | tee pack.log
           if grep -i 'warning' pack.log; then
             echo "::error::nuget pack printed a warning"; exit 1
@@ -162,8 +179,8 @@ jobs:
           $zip.Dispose()
           $entries | Sort-Object | ForEach-Object { "package entry: $_" }
           $required = 'README.md', 'lib/native/_._', 'lib/netstandard2.0/_._', 'licenses/pdfium.txt',
-            'runtimes/win-x64/native/pdfium.dll', 'runtimes/linux-x64/native/libpdfium.so',
-            'runtimes/osx-arm64/native/libpdfium.dylib'
+            'runtimes/win-x64/native/pdfium.dll', 'runtimes/linux-x64/native/libpdfium.so'
+          if (" $env:TARGETS " -like '* mac-arm64 *') { $required += 'runtimes/osx-arm64/native/libpdfium.dylib' }
           $licenses = @(Get-ChildItem openpdfstudio/package/pack/licenses -File | ForEach-Object { "licenses/$($_.Name)" })
           foreach ($entry in $required + $licenses) {
             if ($entries -notcontains $entry) { Write-Error "missing $entry"; exit 1 }
