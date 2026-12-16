@@ -1,0 +1,104 @@
+name: Build all
+
+# Builds the branch it is started on (openpdfstudio/<build>) for win-x64,
+# linux-x64 and mac-arm64 with build.yml, then checks the three binaries
+# against bblanchon's stock build of chromium/<build> with check.yml.
+# Modelled on .github/workflows/build-all.yml of bblanchon/pdfium-binaries.
+# Start it with: gh workflow run build-all.yml --ref openpdfstudio/<build> -f version=<version>
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version (<major>.0.<build>.<n>, for example 161.0.8206.1)
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      stock_tag: ${{ steps.resolve.outputs.stock_tag }}
+    steps:
+      - name: Check the branch and the version
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "branch" ]; then
+            echo "::error::start this workflow on a branch openpdfstudio/<build>, not on $GITHUB_REF"; exit 1
+          fi
+          if [[ ! "$GITHUB_REF_NAME" =~ ^openpdfstudio/([0-9]+)$ ]]; then
+            echo "::error::the branch must be openpdfstudio/<build>, not $GITHUB_REF_NAME"; exit 1
+          fi
+          BUILD="${BASH_REMATCH[1]}"
+          if [[ ! "$VERSION" =~ ^([0-9]+)\.0\.${BUILD}\.[1-9][0-9]*$ ]]; then
+            echo "::error::the version must be <major>.0.${BUILD}.<n> with n >= 1, not '$VERSION'"; exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          STOCK_TAG="chromium/$BUILD"
+          NAME=$(gh release view "$STOCK_TAG" -R bblanchon/pdfium-binaries --json name --jq .name)
+          if [ "$NAME" != "PDFium $MAJOR.0.$BUILD.0" ]; then
+            echo "::error::bblanchon/pdfium-binaries release $STOCK_TAG is '$NAME', not 'PDFium $MAJOR.0.$BUILD.0'"; exit 1
+          fi
+          echo "stock_tag=$STOCK_TAG" >> "$GITHUB_OUTPUT"
+          echo "Building $GITHUB_REPOSITORY $GITHUB_REF_NAME at $GITHUB_SHA as $VERSION; stock: bblanchon/pdfium-binaries $STOCK_TAG ($NAME)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  win_x64:
+    name: Windows x64
+    needs: resolve
+    permissions:
+      contents: read
+      actions: write # Upload workflow artifacts
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ github.event.inputs.version }}
+      target_os: win
+      target_cpu: x64
+
+  linux_x64:
+    name: Linux x64
+    needs: resolve
+    permissions:
+      contents: read
+      actions: write # Upload workflow artifacts
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ github.event.inputs.version }}
+      target_os: linux
+      target_cpu: x64
+
+  mac_arm64:
+    name: macOS ARM64
+    needs: resolve
+    permissions:
+      contents: read
+      actions: write # Upload workflow artifacts
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ github.event.inputs.version }}
+      target_os: mac
+      target_cpu: arm64
+
+  check:
+    name: Check
+    needs: [resolve, win_x64, linux_x64, mac_arm64]
+    permissions:
+      contents: read
+      actions: write # Download and upload workflow artifacts
+    uses: ./.github/workflows/check.yml
+    with:
+      targets: win-x64 linux-x64 mac-arm64
+      stock_tag: ${{ needs.resolve.outputs.stock_tag }}
+      version: ${{ github.event.inputs.version }}
