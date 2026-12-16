@@ -5,6 +5,23 @@ E2-overview.md "Before /implement-tasks" describes), in support of openpdfstudio
 openpdfstudio/README.md and C:\Projects\open-pdf-studio\tasks\roadmap.md ("Patched PDFium", epic 035).
 Branch: openpdfstudio/8206
 
+## Summary
+
+- E2.1 done, 1d5575ce4 (linux-x64 build in GitHub Actions, run 49788196353; 1 review round).
+- E2.2 done, bda12c93c (Tc/Tw check: the stock build fails it and ours passes, runs 49790611510 and 49790652663; 1 round).
+- E2.3 done, eccc839e9 (build-all.yml, three targets green in run 49791515230; negative run 49794248099 failed in Resolve as expected; 1 round).
+- E2.4 done, 7f57a99f9 (NuGet package and test restore on win-x64 and linux-x64, run 49820784613; 2 rounds). Blocked once (no macOS arm64 runner); owner ruling: a run without mac-arm64.
+- E2.5 done, abe6e77b4 (release openpdfstudio/161.0.8206.1, run 49837351335 on fcf9b45c2; 2 rounds). Blocked once (no macOS arm64 runner for the Tc/Tw check); owner ruling: release without the mac-arm64 Tc/Tw check.
+- E2.6 done, a350afa74 (fork notes updated; 2 rounds).
+
+Open items for the owner:
+- The release's mac-arm64 binary is not checked for Tc/Tw (workflow input skip_mac_tc_tw=true, by the ruling for E2.5). mac-arm64 was checked for Tc/Tw only in E2.3's run 49791515230 (head 0f221578e), before E2.4's packaging changes. The open item is in building.md. A check run when macOS arm64 runners are free would close it.
+- Run limit overrun in E2.4: the ruling allowed one more run, but three were started (49815090069, 49817590350, 49820784613), because the first two showed workflow bugs (the pack job's if, the licence wildcard). Nothing was published by them. Accept or reject (E2.4 section).
+- [open low] E2.4 F2: the targets input of build-all.yml reads as if any subset works, but only leaving out mac-arm64 does. Not fixed in E2.5.
+- [open low] E2.3 F1 and E2.5 F2: parts of the run records are summarised rather than verbatim command output.
+- E2.6 assumptions in building.md: the 20 licence file names come from a scratchpad copy of the release's package listing; the "30 entries" package count is inferred (29 in E2.4 plus osx-arm64); the Tc/Tw widths are from E2.3's run.
+- E2.1 assumption: at the start HEAD was two commits ahead of origin (the plan commits), as the preparation intended; E2.1's first push took them along.
+
 ## Progress
 
 | Task | Status | Commit | Review rounds |
@@ -14,7 +31,7 @@ Branch: openpdfstudio/8206
 | E2.3 | done | eccc839e9 | 1 |
 | E2.4 | done | 7f57a99f9 | 2 |
 | E2.5 | done | abe6e77b4 | 2 |
-| E2.6 | in progress | | |
+| E2.6 | done | a350afa74 | 2 |
 
 <!-- One section per task. Entries start with [assumption], [ambiguity], [disagreement], [ruling], [open low] or [note]. -->
 
