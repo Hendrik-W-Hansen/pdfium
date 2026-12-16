@@ -12,8 +12,8 @@ Branch: openpdfstudio/8206
 | E2.1 | done | 1d5575ce4 | 1 |
 | E2.2 | done | bda12c93c | 1 |
 | E2.3 | done | eccc839e9 | 1 |
-| E2.4 | done | | 2 |
-| E2.5 | pending | | |
+| E2.4 | done | 7f57a99f9 | 2 |
+| E2.5 | done | | 2 |
 | E2.6 | pending | | |
 
 <!-- One section per task. Entries start with [assumption], [ambiguity], [disagreement], [ruling], [open low] or [note]. -->
@@ -157,9 +157,55 @@ Branch: openpdfstudio/8206
 
 ## Task E2.5
 
+- [note] E2.5 base: 7f57a99f9
 - [note] Where to start: this task's work is committed and pushed by the worker (D2). For this task, "uncommitted changes" means only uncommitted changes to files outside openpdfstudio/tasks/, or commits after the commit named in the line "E2.5 base:" of this section. The notes file and other files under openpdfstudio/tasks/ are not this task's work; with neither of those and no review files, go to step 1.
 - [note] Before step 6 (commit): after git fetch origin, do not commit, and report STATUS: blocked, if git status --short lists anything outside openpdfstudio/tasks/, or git status --short -- openpdfstudio/tasks/owner-notes.md openpdfstudio/tasks/owner-notes-E1.md prints anything, or git rev-parse HEAD differs from git rev-parse origin/openpdfstudio/8206, or git log --format=%h <base>..HEAD -- . ':(exclude)openpdfstudio' ':(exclude).github' ':(exclude)CLAUDE.md' prints anything, with <base> from the line "E2.5 base:" of this section.
 - [note] Review: this task's change is committed and pushed by the worker (D2). Review git diff <base>..HEAD and git log <base>..HEAD, with <base> from the line "E2.5 base:" in this section, against the task file, together with the run evidence in this section. The uncommitted changes are only the run's notes and task files. The build and tests of this task are its recorded GitHub Actions runs: verify them yourself with gh run view <id> -R Hendrik-W-Hansen/pdfium --json conclusion,headSha,jobs and the log greps of the task file (for E2.5 also gh release view openpdfstudio/161.0.8206.1 -R Hendrik-W-Hansen/pdfium and git ls-remote origin 'refs/tags/*'), and check that the headSha of each last green run is the reviewed HEAD, or, where the task file lets a fix go without a new run, that git diff --name-only <headSha> HEAD lists only the files it allows. Never start a workflow run, rerun one, or create, edit or delete a release or tag.
+
+- [note] Failed run https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49825840461 (run B, id 49825840461, head 7f57a99f9d7f76ec10583f61e43ada724272740a, started with -f version=161.0.8206.1 -f release=true, default three targets): Check / Tc/Tw mac-arm64 cancelled after 15 min (runner not acquired, macOS arm64 capacity, as in E2.4 runs 49797579394 and 49805687306), so NuGet package and Release skipped. Resolve, Windows x64 / Build 13.6 min, macOS ARM64 / Build 6.8 min, Linux x64 / Build 5.2 min, Check / Exports, Setup, Tc/Tw win-x64 and linux-x64 success. After `gh run rerun --failed` once (task file step 3, transient runner failure), Tc/Tw mac-arm64 was cancelled again after 15 min (2026-12-16T15:29:21Z to 15:44:22Z). No release, no tag (gh release list and ls-remote print nothing). No file changed, nothing committed.
+- [note] E2.5 state: STATUS blocked (GitHub-hosted macOS arm64 runner capacity, the same cause as E2.4). One run B used and one failed-jobs rerun; I did not start a second run B because it needs the same macOS arm64 runner for Check / Tc/Tw mac-arm64 and a release without mac-arm64 is forbidden. Steps 4 to 6 not done. To go on: once a macOS arm64 runner is available, run step 2 again from the same HEAD (7f57a99f9) or rerun the failed job of 49825840461. The open items of E2.4 (osx-arm64 entry in the List step, three runtimes in the restore) are still unchecked.
+
+- [ruling] Owner, 2026-12-16, on the E2.5 blocking (run B 49825840461: Check / Tc/Tw mac-arm64 cancelled twice, no macOS arm64 runner): release without the mac-arm64 Tc/Tw check. mac-arm64 is still built and packed (runtimes/osx-arm64/native/libpdfium.dylib), and every other gate stays. This allows one new release run, plus the one --failed rerun the task file allows for run B, with the smallest workflow change that lets the release go ahead without that job (for example an input whose default keeps the check, used only for this run). If that run fails, report blocked; start no further run. Record as an open item that the release's mac-arm64 binary is not checked for Tc/Tw, so that E2.6 can carry it into the fork notes.
+
+- [note] E2.5 commit after the ruling: fcf9b45c2 "Let build-all.yml skip the mac-arm64 Tc/Tw check for the release (task E2.5)", pushed (7f57a99f9..fcf9b45c2). New boolean input skip_mac_tc_tw in build-all.yml (default false, so the check stays); build-all passes check.yml a new input tc_tw_targets ('win-x64 linux-x64' when it is true, else the targets), check.yml's Setup builds the Tc/Tw matrix from it (the matrix context cannot be used in a job-level if, so check.yml had to change as well: .github/workflows/check.yml, 14 lines). Exports, pack and release conditions are unchanged; the release notes line says the Tc/Tw check was not run on mac-arm64 when the input is true.
+- [note] E2.5 release run: https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49837351335 (id 49837351335), head fcf9b45c2044f9d685f84d74065cb866a8169c84, started with -f version=161.0.8206.1 -f release=true -f skip_mac_tc_tw=true, 2026-12-16T15:47:40Z to 16:02:12Z, 15 min, success (the only run after the ruling, no rerun)
+  Resolve 3 s; Linux x64 / Build 5.4 min; Windows x64 / Build 12.8 min; macOS ARM64 / Build 5.8 min; Check / Setup 7 s; Check / Exports 20 s (all three targets, mac line included); Check / Tc/Tw win-x64 42 s; Check / Tc/Tw linux-x64 22 s; Check / Tc/Tw mac-arm64 not created (skipped by the input, by the ruling); NuGet package 22 s; Release 15 s. All success.
+  Job lines (name, conclusion, start, end; gh run view 49837351335 --json jobs):
+  Resolve	success	2026-12-16T15:47:45Z	2026-12-16T15:47:48Z
+  Linux x64 / Build	success	2026-12-16T15:47:51Z	2026-12-16T15:53:13Z
+  Windows x64 / Build	success	2026-12-16T15:47:51Z	2026-12-16T16:00:36Z
+  macOS ARM64 / Build	success	2026-12-16T15:47:52Z	2026-12-16T15:53:40Z
+  Check / Setup	success	2026-12-16T16:00:39Z	2026-12-16T16:00:46Z
+  Check / Exports	success	2026-12-16T16:00:39Z	2026-12-16T16:00:59Z
+  Check / Tc/Tw win-x64	success	2026-12-16T16:00:48Z	2026-12-16T16:01:30Z
+  Check / Tc/Tw linux-x64	success	2026-12-16T16:00:49Z	2026-12-16T16:01:11Z
+  NuGet package	success	2026-12-16T16:01:32Z	2026-12-16T16:01:54Z
+  Release	success	2026-12-16T16:01:57Z	2026-12-16T16:02:12Z
+  Release body (gh release view openpdfstudio/161.0.8206.1 --json body --jq .body):
+  PDFium 161.0.8206.1 for Open PDF Studio: Google's PDFium with the Open PDF Studio patches, built for win-x64, linux-x64 and mac-arm64 (no V8, no XFA).
+
+  - Repository: https://github.com/Hendrik-W-Hansen/pdfium
+  - Branch: `openpdfstudio/8206`, commit built: `fcf9b45c2044f9d685f84d74065cb866a8169c84`
+  - Based on Google's `chromium/8206` at `9469fd74d12d2ed03cbbf600962d95cb032bf7b9`
+  - Patch commits on top of it (fork files not counted):
+    - `8d22d401f66007b24083f571fccd164cab690c1e` Write Tc and Tw when generating text object content
+  - Built and checked in https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49837351335 against bblanchon/pdfium-binaries release `chromium/8206`: the Tc/Tw check passed on win-x64 and linux-x64 and failed on their stock binaries (it was not run on mac-arm64), the export lists are the same, and `pdfium.dll` has file version 161.0.8206.1.
+  - Build scripts: `openpdfstudio/build/`, copied from bblanchon/pdfium-binaries (MIT).
+
+  Assets: pdfium-win-x64.tgz, pdfium-linux-x64.tgz and pdfium-mac-arm64.tgz (library, headers and licences, as built), the NuGet package OpenPdfStudio.PDFium 161.0.8206.1 and SHA256SUMS. They are kept for good.
+- [note] E2.5 release: https://github.com/Hendrik-W-Hansen/pdfium/releases/tag/openpdfstudio/161.0.8206.1, tag openpdfstudio/161.0.8206.1 at fcf9b45c2044f9d685f84d74065cb866a8169c84 (ls-remote prints exactly that one tag), published 2026-12-16T16:02:09Z, title "PDFium 161.0.8206.1 (Open PDF Studio)", not draft, not prerelease
+  Assets: OpenPdfStudio.PDFium.161.0.8206.1.nupkg 11598030, pdfium-linux-x64.tgz 4048080, pdfium-mac-arm64.tgz 3798344, pdfium-win-x64.tgz 4139692, SHA256SUMS 365
+  Body: repository, branch openpdfstudio/8206 with commit built fcf9b45c2, Google's chromium/8206 at 9469fd74d12d2ed03cbbf600962d95cb032bf7b9, one patch 8d22d401f66007b24083f571fccd164cab690c1e "Write Tc and Tw when generating text object content", run URL above, and "the Tc/Tw check passed on win-x64 and linux-x64 and failed on their stock binaries (it was not run on mac-arm64)".
+  sha256sum -c: OK for pdfium-linux-x64.tgz, pdfium-mac-arm64.tgz, pdfium-win-x64.tgz and the nupkg.
+  Archives: win-x64 has bin/pdfium.dll, lib/pdfium.dll.lib, LICENSE, VERSION, revinfo.json, licenses/pdfium.txt; linux-x64 lib/libpdfium.so and the same files; mac-arm64 lib/libpdfium.dylib and the same files.
+  Package entries: same as the E2.4 run A package (49820784613, win-x64 and linux-x64 only) plus the one line runtimes/osx-arm64/native/libpdfium.dylib (diff prints only that); licences: package = union of the archives (20 files); the List step of the pack job (osx-arm64 in its required list, TARGETS with mac-arm64) and nuget pack (file line unchanged since 0ee0fd7b4) passed.
+  Package from the release: pdfium.dll file version 161.0.8206.1; test restore (first attempt failed only because of a relative feed path in my call, rerun with an absolute path): runtimes in bin/Debug/net10.0: linux-x64/native/libpdfium.so, osx-arm64/native/libpdfium.dylib, win-x64/native/pdfium.dll; file version 161.0.8206.1; "pdfium loaded"; publish has pdfium.dll, file version 161.0.8206.1; packages has openpdfstudio.pdfium; user cache check 0.
+- [note] E2.4 [open] mac-arm64 item, as far as the ruling allows: done by this run: macOS arm64 build (success), mac line of the export comparison (Exports success, all three targets), osx-arm64 entry in the package and the List step, three runtimes in the test restore. Not done, by ruling: Tc/Tw on mac-arm64.
+- [note] E2.4 F2 (open low, targets input description): not fixed; the release needs all three targets (resolve enforces it) and this task allowed only the one input; left open for the owner or a later change to build-all.yml.
+- [open] The release's mac-arm64 binary is not checked for Tc/Tw (owner ruling 2026-12-16; E2.6 carries it into the fork notes)
+- [note] E2.5 final check: git status lists only owner-notes-E2.md; HEAD = origin/openpdfstudio/8206 = run headSha fcf9b45c2; diff 7f57a99f9..HEAD touches only .github/workflows/build-all.yml and check.yml (the ruling's change); gh release list has exactly openpdfstudio/161.0.8206.1; ls-remote tags: that one only; nothing pushed to upstream, 8100 or bblanchon.
+- [open low] F2: the E2.5 record summarises the sha256sum -c output and the archive listings of step 4 instead of giving the verbatim command output (openpdfstudio/tasks/owner-notes-E2.md)
+- [note] Recorded, awaiting commit.
 
 ## Task E2.6
 
