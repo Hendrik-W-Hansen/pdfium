@@ -71,7 +71,11 @@ fork-file commits were cherry-picked, and the patch was carried over with `git c
 again. The result is the same.
 
 Keep the old branch. Update `README.md` ("Branches"), `patches.md` (status, line numbers, message), `building.md`
-(baseline) and the app's build to the new branch.
+(baseline) and the app's build to the new branch. The fork-file commits carry `.github/` and `openpdfstudio/build/`
+along. After pushing the new branch, make it the GitHub default branch with
+`gh repo edit Hendrik-W-Hansen/pdfium --default-branch openpdfstudio/<build>` (workflows can only be started from the
+default branch), compare pdfium-binaries since the commit recorded in `openpdfstudio/build/README.md`, and build
+version `<major>.0.<build>.1` (`building.md`, "The next build").
 
 ## Take in a fix on the same release
 
@@ -93,7 +97,10 @@ git push --force-with-lease
 ```
 
 A force push is needed because the rebase rewrites our commits; `--force-with-lease` refuses if someone else pushed
-in the meantime. Rebuild the binary afterwards.
+in the meantime. The rebase also rewrites the commits of earlier releases on this branch; their release tags keep the
+old commits, so never move or delete a tag, and the binaries of those releases stay in their releases. Rebuild the
+binary afterwards with the next version number (`building.md`, "The next build"). On a branch without cherry-picks
+(such as `chromium/8206`) a fix to our patch is a new commit instead, never a rebase or force push.
 
 ## When a patch is accepted upstream
 

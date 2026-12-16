@@ -13,8 +13,8 @@ Branch: openpdfstudio/8206
 | E2.2 | done | bda12c93c | 1 |
 | E2.3 | done | eccc839e9 | 1 |
 | E2.4 | done | 7f57a99f9 | 2 |
-| E2.5 | done | | 2 |
-| E2.6 | pending | | |
+| E2.5 | done | abe6e77b4 | 2 |
+| E2.6 | in progress | | |
 
 <!-- One section per task. Entries start with [assumption], [ambiguity], [disagreement], [ruling], [open low] or [note]. -->
 
@@ -211,3 +211,9 @@ Branch: openpdfstudio/8206
 
 - [note] Where to start: for this task, "uncommitted changes" means only changes to CLAUDE.md, openpdfstudio/README.md, openpdfstudio/updating.md or openpdfstudio/building.md. The notes file and other files under openpdfstudio/tasks/ are not this task's work, so with none of those four changed and no review files, go to step 1.
 - [note] Before step 6 (commit): do not commit, and report STATUS: blocked, if git status --short lists any file outside openpdfstudio/ other than CLAUDE.md, or git status --short -- openpdfstudio/tasks/owner-notes.md openpdfstudio/tasks/owner-notes-E1.md openpdfstudio/patches.md openpdfstudio/build openpdfstudio/check openpdfstudio/package prints anything.
+- [assumption] The release's mac-arm64 Tc/Tw check is written into building.md ("Checks", "Use in the app") as an open item, as the ruling of 2026-12-16 and the E2.5 open item say; the E2.3 run (head 0f221578e) is named as the only run in which mac-arm64 passed it, not as a check of the released binary.
+- [assumption] The widths in "Checks" are from E2.3's run 49791515230, because E2.5's record has no width lines (the release run's log was later read by the reviewer: win-x64 and linux-x64 print the same widths, which the doc does not claim).
+- [assumption] building.md documents the inputs `targets` and `skip_mac_tc_tw` of build-all.yml and `tc_tw_targets` of check.yml (from the files), although the task text lists only `version` and `release`; the release run's whole time is given as 15 min as in the E2.5 record.
+- [assumption] The 20 licence file names in building.md come from the scratchpad copy of the E2.5 package listing (licenses-package.txt), because the notes name only five; the app comparison (package lacks brotli.txt and libyuv.txt in the app's licenses/ folder) was made by file name against C:\Projects\open-pdf-studio\licenses.
+- [assumption] "30 entries in the release" is inferred (E2.4 run A had 29 entries, the release adds the osx-arm64 line); the E2.5 record gives no count.
+- [note] Recorded, awaiting commit.
