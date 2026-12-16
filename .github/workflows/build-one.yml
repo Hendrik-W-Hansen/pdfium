@@ -1,0 +1,41 @@
+name: Build one
+
+# Adapted from .github/workflows/build-one.yml of bblanchon/pdfium-binaries at
+# e70c28b09ea0bd74b72f8a2f846d325e5c2c9982 (MIT, see openpdfstudio/build/LICENSE).
+# Builds one target (win-x64, linux-x64 or mac-arm64) of the branch it is
+# started on: gh workflow run build-one.yml --ref openpdfstudio/<build> ...
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: PDFium version (<major>.0.<build>.<n>)
+        required: false
+        default: ""
+      target_os:
+        description: Target OS
+        type: choice
+        options:
+          - linux
+          - mac
+          - win
+      target_cpu:
+        description: Target CPU
+        type: choice
+        options:
+          - x64
+          - arm64
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    permissions:
+      contents: read
+      actions: write # Trigger reusable workflow and upload artifacts
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ github.event.inputs.version }}
+      target_os: ${{ github.event.inputs.target_os }}
+      target_cpu: ${{ github.event.inputs.target_cpu }}

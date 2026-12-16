@@ -42,7 +42,8 @@ repository can be checked out by the build without a token.
 
 On top of the release there are two kinds of commit, in any order:
 
-- Fork files: `CLAUDE.md` and this folder. One or more commits, each touching only fork files, never offered upstream.
+- Fork files: `CLAUDE.md`, this folder and `.github/` (the build workflows, see `building.md`). One or more
+  commits, each touching only fork files, never offered upstream.
 - Patches: one commit per patch, written as an upstream change (see `patches.md`) and touching only PDFium's own
   files, so it can be cherry-picked or uploaded on its own.
 

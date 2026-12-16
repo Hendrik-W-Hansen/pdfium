@@ -1,0 +1,128 @@
+name: Build
+
+# Adapted from .github/workflows/build.yml of bblanchon/pdfium-binaries at
+# e70c28b09ea0bd74b72f8a2f846d325e5c2c9982 (MIT, see openpdfstudio/build/LICENSE).
+# Builds PDFium from this repository, at the branch and commit the workflow
+# runs on, for one target, with the scripts in openpdfstudio/build/.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: PDFium version (<major>.0.<build>.<n>)
+        type: string
+        required: false
+        default: ""
+      target_os:
+        description: Target OS (linux|mac|win)
+        type: string
+        required: true
+      target_cpu:
+        description: Target CPU (arm64|x64)
+        type: string
+        required: true
+    outputs:
+      artifact:
+        description: "The name of the artifact"
+        value: ${{ jobs.build.outputs.artifact }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    permissions:
+      contents: read
+      actions: write # Upload workflow artifacts
+    outputs:
+      artifact: ${{ steps.init.outputs.artifact }}
+    runs-on: ${{ inputs.target_os == 'mac' && 'macos-15' || inputs.target_os == 'win' && 'windows-2022' || 'ubuntu-24.04' }}
+    env:
+      PDFium_REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+      PDFium_BRANCH: ${{ github.ref_name }}
+      PDFium_IS_DEBUG: false
+      PDFium_TARGET_CPU: ${{ inputs.target_cpu }}
+      PDFium_TARGET_OS: ${{ inputs.target_os }}
+      PDFium_TARGET_ENVIRONMENT: ""
+      PDFium_ENABLE_V8: false
+      PDFium_BUILD_TYPE: shared
+      PDFium_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Initialize
+        id: init
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "branch" ]; then
+            echo "::error::start this workflow on a branch openpdfstudio/<build>, not on $GITHUB_REF"
+            exit 1
+          fi
+          echo "artifact=pdfium-$PDFium_TARGET_OS-$PDFium_TARGET_CPU" >> $GITHUB_OUTPUT
+      - name: Checkout this repo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: openpdfstudio/build
+      - name: Set environment variables
+        run: steps/00-environment.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Install (1/2)
+        run: steps/01-install.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Checkout PDFium
+        run: steps/02-checkout.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+        timeout-minutes: 15
+      - name: Check the PDFium commit
+        shell: bash
+        working-directory: openpdfstudio/build
+        run: |
+          ACTUAL=$(git -C pdfium rev-parse HEAD)
+          echo "PDFium checked out at $ACTUAL; the run is for $PDFium_BRANCH at $GITHUB_SHA"
+          if [ "$ACTUAL" != "$GITHUB_SHA" ]; then
+            echo "::error::$PDFium_BRANCH moved during the run; start a new run"
+            exit 1
+          fi
+      - name: Apply patches
+        run: steps/03-patch.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Install (2/2)
+        run: steps/04-install-extras.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Configure
+        run: |
+          steps/05-configure.sh
+          cat <<END >>$GITHUB_STEP_SUMMARY
+          ## args.gn
+
+          \`\`\`gn
+          $(cat pdfium/out/args.gn)
+          \`\`\`
+          END
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Build
+        run: steps/06-build.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Stage
+        run: steps/07-stage.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Collect licenses
+        run: steps/08-licenses.sh
+        shell: bash
+        working-directory: openpdfstudio/build
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.init.outputs.artifact }}
+          path: openpdfstudio/build/staging/
+      - name: Test
+        run: steps/09-test.sh
+        shell: bash
+        working-directory: openpdfstudio/build
