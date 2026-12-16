@@ -9,8 +9,8 @@ Branch: openpdfstudio/8206
 
 | Task | Status | Commit | Review rounds |
 |---|---|---|---|
-| E2.1 | in progress | | |
-| E2.2 | pending | | |
+| E2.1 | done | 1d5575ce4 | 1 |
+| E2.2 | in progress | | |
 | E2.3 | pending | | |
 | E2.4 | pending | | |
 | E2.5 | pending | | |
@@ -63,9 +63,23 @@ Branch: openpdfstudio/8206
 
 ## Task E2.2
 
+- E2.2 base: 1d5575ce4
+
 - [note] Where to start: this task's work is committed and pushed by the worker (D2). For this task, "uncommitted changes" means only uncommitted changes to files outside openpdfstudio/tasks/, or commits after the commit named in the line "E2.2 base:" of this section. The notes file and other files under openpdfstudio/tasks/ are not this task's work; with neither of those and no review files, go to step 1.
 - [note] Before step 6 (commit): after git fetch origin, do not commit, and report STATUS: blocked, if git status --short lists anything outside openpdfstudio/tasks/, or git status --short -- openpdfstudio/tasks/owner-notes.md openpdfstudio/tasks/owner-notes-E1.md prints anything, or git rev-parse HEAD differs from git rev-parse origin/openpdfstudio/8206, or git log --format=%h <base>..HEAD -- . ':(exclude)openpdfstudio' ':(exclude).github' ':(exclude)CLAUDE.md' prints anything, with <base> from the line "E2.2 base:" of this section.
 - [note] Review: this task's change is committed and pushed by the worker (D2). Review git diff <base>..HEAD and git log <base>..HEAD, with <base> from the line "E2.2 base:" in this section, against the task file, together with the run evidence in this section. The uncommitted changes are only the run's notes and task files. The build and tests of this task are its recorded GitHub Actions runs: verify them yourself with gh run view <id> -R Hendrik-W-Hansen/pdfium --json conclusion,headSha,jobs and the log greps of the task file (for E2.5 also gh release view openpdfstudio/161.0.8206.1 -R Hendrik-W-Hansen/pdfium and git ls-remote origin 'refs/tags/*'), and check that the headSha of each last green run is the reviewed HEAD, or, where the task file lets a fix go without a new run, that git diff --name-only <headSha> HEAD lists only the files it allows. Never start a workflow run, rerun one, or create, edit or delete a release or tag.
+- [note] Failed run https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49790336505 (head 232d306d2): Exports failed, "llvm-nm: error: ours/pdfium-linux-x64/lib/libpdfium.so: No such file or directory" (download-artifact with a pattern put the single artifact straight into ours/). Tc/Tw linux-x64 and Setup were green there. Fix commit 2471f3f24 (use ours/pdfium-<target> if it exists, else ours); run 2 of the same head (49790377793) was green but is superseded. Both runs repeated on the final HEAD.
+- [note] E2.2 run 1 (ours and stock, linux-x64, artifacts of run 49788196353): https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49790611510 (id 49790611510), head 2471f3f2469161d3328b99809e0a47bdb25e6d93, 2026-12-16T11:54:57Z to 2026-12-16T11:55:29Z, success
+  Exports success 11:55:00-11:55:16; Setup success 11:55:01-11:55:06; Tc/Tw linux-x64 success 11:55:09-11:55:28
+  stock: test PDF 648 bytes, saved copy 857 bytes; Tc object width before 84.06, after 57.06; Tw object width before 65.40, after 60.40; fill colour after 255 0 0; FAIL, spacing lost; check_tc_tw linux-x64 stock: exit 1 (expected 1)
+  ours: test PDF 648 bytes, saved copy 877 bytes; Tc width before 84.06, after 84.06; Tw width before 65.40, after 65.40; fill colour after 255 0 0; PASS, Tc and Tw kept; check_tc_tw linux-x64 ours: exit 0 (expected 0)
+  exports linux-x64: ours 646, stock 646, same set
+- [note] E2.2 run 2 (stock only, win-x64 and mac-arm64): https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49790652663 (id 49790652663), head 2471f3f2469161d3328b99809e0a47bdb25e6d93, 2026-12-16T11:55:10Z to 2026-12-16T11:55:52Z, success
+  Setup success; Exports skipped; Tc/Tw mac-arm64 success 11:55:24-11:55:38; Tc/Tw win-x64 success 11:55:23-11:55:52
+  check_tc_tw mac-arm64 stock: exit 1 (expected 1) (Tc 83.84 -> 56.84, Tw 65.18 -> 60.18, FAIL, spacing lost); check_tc_tw win-x64 stock: exit 1 (expected 1) (same widths)
+  pdfium.dll file version stock: 161.0.8206.0 (expected 161.0.8206.0)
+- [open low] F1: debug line `find "$OURS_DIR" -maxdepth 2 | head -n 20` left in the export comparison step; can fail with SIGPIPE under pipefail; remove in E2.3 (.github/workflows/check.yml)
+- [note] Recorded, awaiting commit.
 
 ## Task E2.3
 
