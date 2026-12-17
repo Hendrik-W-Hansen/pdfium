@@ -101,8 +101,8 @@ The builds run in parallel, so the whole run is the Windows build plus the check
   The `pack` job also has an explicit `if:`, because the implicit `success()` skipped it when a build job upstream
   was skipped.
 - GitHub-hosted macOS arm64 runners were not available in several runs on 2026-12-16 (jobs cancelled, "not acquired
-  by Runner"; runs 49797579394, 49805687306 and 49825840461). This is a capacity problem, not a build fault. See the
-  open item under "Checks".
+  by Runner"; runs 49797579394, 49805687306 and 49825840461). This is a capacity problem, not a build fault. The
+  release's mac-arm64 check was run later; see "Checks".
 - The archive's `include/` holds `fpdfview.h.orig`, left by GNU `patch` because `public_headers.patch` applies with
   offsets on `chromium/8206`. It comes from the unchanged scripts; the package takes no headers and leaves it out.
 
@@ -136,14 +136,17 @@ Measured in the run of 2026-12-16 ([49791515230](https://github.com/Hendrik-W-Ha
 The stock binaries lose 27 pt of the Tc object's width and 5 pt of the Tw object's (at 12 pt), which is what the app
 measured; ours keep both.
 
-**Open item: the released mac-arm64 binary is not checked for Tc/Tw.** GitHub-hosted macOS arm64 runners were not
+**The released mac-arm64 binary was checked after the release.** GitHub-hosted macOS arm64 runners were not
 available for the `Check / Tc/Tw mac-arm64` job in three runs (49797579394, 49805687306 and 49825840461; the job was
 cancelled without a runner). By the owner's ruling of 2026-12-16 the release
-`openpdfstudio/161.0.8206.1` was made with `skip_mac_tc_tw=true`: mac-arm64 is built, compared for exports and
-packed, but its Tc/Tw check was not run on the released binary, and the release notes say so. The check passed on
-mac-arm64 only in the earlier run 49791515230 (head `0f221578e`, version 161.0.8206.1 built then; same patch, other
-workflow files). A later release can run the full check (leave `skip_mac_tc_tw` at its default false) once a macOS
-arm64 runner is available; until then do not say that the mac-arm64 binary was checked.
+`openpdfstudio/161.0.8206.1` was made with `skip_mac_tc_tw=true`: mac-arm64 was built, compared for exports and
+packed without its Tc/Tw check, and the release notes say so. The check was then run on its own with `check.yml`
+(`artifact_run_id=49837351335`, `targets=mac-arm64`, `tc_tw_targets=mac-arm64`) on the release run's artifact
+`pdfium-mac-arm64` (sha256 `ea1e053493a1d26857f1db477e6e1ed4ce7fc6555946d70ea78f4e82eac9fb87`): the first attempt of
+run [49881149370](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49881149370) found no runner, and its rerun on
+2026-12-17 passed, with the same widths as in the table above (stock exit 1, ours exit 0). A later release runs the
+full check (leave `skip_mac_tc_tw` at its default false) when a macOS arm64 runner is available, or the same separate
+check afterwards.
 
 **The export comparison** lists the exported functions of our and the stock binary with the llvm tools on
 `ubuntu-24.04` and requires the same set per target, with `FPDF_InitLibrary` and `FPDFPage_GenerateContent` present.
@@ -234,7 +237,7 @@ Its tag is on the commit built, `fcf9b45c2`
 The notes of the release name the repository, the branch and the commit built, Google's `chromium/8206` at
 `9469fd74d12d2ed03cbbf600962d95cb032bf7b9`, the patch commit `8d22d401f66007b24083f571fccd164cab690c1e` ("Write Tc and
 Tw when generating text object content"), the run, and that the Tc/Tw check passed on win-x64 and linux-x64 and failed
-on their stock binaries but was not run on mac-arm64 (see "Checks"). Releases, their tags and their assets are never
+on their stock binaries but was not run on mac-arm64 (it passed in a later run; see "Checks"). Releases, their tags and their assets are never
 deleted or changed, so the binary of any app version can be found again.
 
 Fetch and verify it:
@@ -311,8 +314,8 @@ Written for app epic 035, which takes our package into the app:
   package's licence files. The app's `licenses/pdfium-binaries.txt` (bblanchon's MIT notice, taken in app task 036.12)
   stays: the binary is still built with pdfium-binaries' build scripts, build patches and `resources.rc` (MIT), whose
   text is the `LICENSE` in each release archive, although the package leaves it out.
-- The osx-arm64 binary in the package was not checked for Tc/Tw (open item under "Checks"): when the app runs on
-  macOS, its spacing test is the first check of that binary, until a later release runs the check there.
+- The osx-arm64 binary in the package was checked for Tc/Tw after the release, in run 49881149370 (see "Checks"),
+  not in the release run itself.
 - The rest is app epic 035's: turning on `Character_and_word_spacing_survive_content_rewrites`,
   `THIRD-PARTY-NOTICES.md` (a modified PDFium built from this repository; the licence texts are in the package's
   `licenses/` and in each archive), the installer inventory, and checking `bin` and the publish output of the app and
