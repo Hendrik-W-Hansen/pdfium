@@ -96,13 +96,13 @@ jobs:
           JSON=""
           for T in $TARGETS; do
             case "$T" in
-              win-x64) RUNNER=windows-2022 ;;
-              linux-x64) RUNNER=ubuntu-24.04 ;;
-              mac-arm64) RUNNER=macos-15 ;;
+              win-x64) RUNNER='"windows-2022"' ;;
+              linux-x64) RUNNER='"ubuntu-24.04"' ;;
+              mac-arm64) RUNNER='["self-hosted","macOS","ARM64"]' ;;
               *) echo "::error::unknown target '$T'"; exit 1 ;;
             esac
             [[ " ${TC_TW_TARGETS:-$TARGETS} " == *" $T "* ]] || continue
-            JSON="$JSON${JSON:+,}{\"target\":\"$T\",\"runner\":\"$RUNNER\"}"
+            JSON="$JSON${JSON:+,}{\"target\":\"$T\",\"runner\":$RUNNER}"
           done
           [ -n "$JSON" ] || { echo "::error::no targets"; exit 1; }
           echo "matrix={\"include\":[$JSON]}" >> "$GITHUB_OUTPUT"

@@ -27,12 +27,13 @@ run on 2026-12-16). The repository is public, so the runners are free, and no se
 [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) (MIT), copied from commit
 `e70c28b09ea0bd74b72f8a2f846d325e5c2c9982` (2026-12-13) with the same relative paths: `steps/00-environment.sh` to
 `09-test.sh`, the build patches for the three targets, `PDFiumConfig.cmake`, `example/`, `.gitattributes`,
-`.gitignore` and his `LICENSE`. Two lines are changed, and `openpdfstudio/build/README.md` says so and how to take
+`.gitignore` and his `LICENSE`. Three lines are changed, and `openpdfstudio/build/README.md` says so and how to take
 in his later changes:
 
 - `steps/02-checkout.sh`, line 3: the URL of PDFium comes from `PDFium_REPO_URL`, which `build.yml` sets to this
   repository, so `gclient` checks out the branch of the run from GitHub (`DEPS` still fetches the dependencies from
   Google);
+- `steps/01-install.sh`: `xcode-select` runs only when `DEVELOPER_DIR` is not set (see "The Mac runner");
 - `patches/win/resources.rc`: the `FileDescription` of `pdfium.dll` is `PDFium (compiled by
   github.com/Hendrik-W-Hansen/pdfium)` (D3); `CompanyName` and the copyright stay Google's.
 
@@ -43,7 +44,8 @@ files. `enable_v8` is false: no V8 and no XFA, as in the stock package.
 **The workflows** are in `.github/workflows/`:
 
 - `build.yml`: reusable; builds one target (`version`, `target_os`, `target_cpu`) of the branch and commit the run is
-  for, and fails unless it built `$GITHUB_SHA`. Runners: `windows-2022`, `ubuntu-24.04`, `macos-15`.
+  for, and fails unless it built `$GITHUB_SHA`. Runners: `windows-2022`, `ubuntu-24.04` and, for mac, the self-hosted
+  Mac (below).
 - `build-one.yml`: one target by hand (`version`, `target_os`, `target_cpu`), for trials.
 - `check.yml`: the checks of the next section, reusable and by hand (`artifact_run_id`, `targets`, `tc_tw_targets`,
   `stock_tag`, `version`, `stock_only`).
@@ -55,6 +57,13 @@ files. `enable_v8` is false: no V8 and no XFA, as in the stock package.
 version that is not `<major>.0.<build>.<n>` with `n` of 1 or more; a `chromium/<build>` release of
 bblanchon/pdfium-binaries that is not named `PDFium <major>.0.<build>.0`; with `release` on, a tag
 `openpdfstudio/<version>` that exists already, or targets other than all three.
+
+**The Mac runner.** Since 2026-12-19 the mac-arm64 build and its Tc/Tw check run on a self-hosted Mac that belongs to
+the GitHub organization (labels `self-hosted`, `macOS`, `ARM64`), because GitHub-hosted macOS arm64 runners were often
+not available. It needs Xcode, CMake and `gh`, and `DEVELOPER_DIR` in the runner's `.env` file pointing at Xcode. The
+Mac must be awake and logged in; until it is, mac jobs wait in the queue. The repository is public, so workflow runs
+from outside contributors must be approved (Settings > Actions > General); read a pull request's workflow and build
+script changes before approving, since they run on that Mac. Do not add `pull_request_target` workflows for it.
 
 **A run builds the branch and the commit it was started on.** `gclient` checks out `origin/<branch>` from this
 repository; if the branch moves during the run, the builds fail with "moved during the run". The `revinfo.json` in each
@@ -124,7 +133,8 @@ the library of each binary. It writes a one-page PDF in memory with two Helvetic
 and `5 Tw (Hello World) Tj`, loads it, changes the fill colour of the first object, calls `FPDFPage_GenerateContent`,
 saves to memory, loads the saved copy and compares the width of both objects before and after (within 0.01). Exit
 code 0: both widths kept; 1: a width changed (the spacing was lost); 2: the check could not run. It runs on our binary
-(must exit 0) and on bblanchon's stock archive (must exit 1), on `windows-2022`, `ubuntu-24.04` and `macos-15`.
+(must exit 0) and on bblanchon's stock archive (must exit 1), on `windows-2022`, `ubuntu-24.04` and the self-hosted
+Mac (`macos-15` until 2026-12-19).
 Measured in the run of 2026-12-16 ([49791515230](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49791515230)):
 
 | Target | Stock Tc width | Stock Tw width | Ours Tc width | Ours Tw width |
