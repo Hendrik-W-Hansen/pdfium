@@ -36,7 +36,8 @@ jobs:
       actions: write # Upload workflow artifacts
     outputs:
       artifact: ${{ steps.init.outputs.artifact }}
-    runs-on: ${{ inputs.target_os == 'mac' && 'macos-15' || inputs.target_os == 'win' && 'windows-2022' || 'ubuntu-24.04' }}
+    # mac builds run on the organization's self-hosted Mac (openpdfstudio/building.md).
+    runs-on: ${{ inputs.target_os == 'mac' && fromJSON('["self-hosted","macOS","ARM64"]') || inputs.target_os == 'win' && 'windows-2022' || 'ubuntu-24.04' }}
     env:
       PDFium_REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
       PDFium_BRANCH: ${{ github.ref_name }}

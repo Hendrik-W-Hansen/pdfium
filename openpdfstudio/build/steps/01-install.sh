@@ -137,7 +137,7 @@ case "$TARGET_OS" in
     ;;
 
   mac|ios)
-    sudo xcode-select -s "/Applications/Xcode_26.0.app"
+    [ -n "${DEVELOPER_DIR:-}" ] || sudo xcode-select -s "/Applications/Xcode_26.0.app"
     ;;
 
   emscripten)
