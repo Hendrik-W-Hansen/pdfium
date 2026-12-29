@@ -39,11 +39,14 @@ never become commits in PDFium's code, so the patch commit (`patches.md`) is sti
 files. `enable_v8` is false: no V8 and no XFA, as in the stock package.
 
 **Rust.** From `chromium/8230` on, PDFium only builds with Rust (`enable_rust=true`, set in `steps/05-configure.sh` and
-in `test.sh`); `gclient` fetches the toolchain. libpng is gone, and PNG images are read by a Rust library. The licence
-files of the package change with it: `libpng.txt` goes, `rust-library.html` (the Rust standard library, 2.6 MB) comes.
-The Rust libraries that are linked in with the PNG reader (`png`, `flate2`, `miniz_oxide`, `fdeflate`, `crc32fast`,
-`simd-adler32`, `bitflags`, `cxx` and a few more; Apache-2.0, one MIT, one Zlib) get no licence file from pdfium-binaries' script
-(checked 2026-12-29). Their texts are in `third_party/rust/chromium_crates_io/vendor/`. Open: whether we add them.
+in `test.sh`); `gclient` fetches the toolchain. libpng is gone, and PDFium's PNG reader is a Rust library. Our binaries
+hold no Rust code, because only XFA and the test programs use that reader and we build without XFA: none of the three
+builds of run 52426292563 has a Rust step, and the inputs of `pdfium` in the Linux configuration have no Rust library
+(checked 2026-12-29). So the licences of the Rust libraries (`png`, `flate2` and others) are not needed in the package.
+`steps/08-licenses.sh` goes by everything in `build.ninja`, the test programs included, so it still adds
+`rust-library.html` (the Rust standard library, 2.6 MB), as it added `libpng.txt` before; we leave the script as it is.
+Check this again if XFA is ever turned on or a new release uses Rust in more places: look for `.rlib` in
+`ninja -C <build folder> -t inputs pdfium`.
 
 **The workflows** are in `.github/workflows/`:
 
@@ -82,7 +85,7 @@ The first is a trial build of one target, the second builds, checks and packs wi
 run's artifact `nuget-package`), the third also publishes the release. A version that is released already is refused, so
 the next one of the same branch ends in `.2`.
 
-**Times measured** on 2026-12-16 (job durations in minutes as in the run records; the runs are
+**Times measured** on 2026-12-16 and 2026-12-29 (job durations in minutes as in the run records; the runs are
 `https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/<id>`):
 
 | Run | Windows x64 | Linux x64 | macOS ARM64 | Whole run |
@@ -90,10 +93,17 @@ the next one of the same branch ends in `.2`.
 | "Build one", linux-x64 (run 49788196353) | | 7.1 min | | 7.2 min |
 | `build-all.yml` (run 49791515230) | 13.3 min | 6.8 min | 7.0 min | 14.4 min |
 | release run (run 49837351335) | 12.8 min | 5.4 min | 5.8 min | 15 min |
+| trial of `162.0.8230.1`, 2026-12-29 (run 52426292563) | 7 min 11 s | 6 min 11 s | 3 min 21 s | |
 | bblanchon, stock build, 2026-12-09 | 14 min 13 s | 8 min 35 s | 7 min 40 s | |
 
 The builds run in parallel, so the whole run is the Windows build plus the checks (in the release run `Exports`
 20 s and Tc/Tw 42 s), `NuGet package` (22 s) and `Release` (15 s).
+
+**The trial build of `162.0.8230.1`** (2026-12-29, `release=false`, commit `fed7e5597`, run
+[52426292563](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/52426292563)) passed on all three targets. The
+first attempt found no macOS arm64 runner for the Tc/Tw check; a rerun of the failed jobs passed. The artifact
+`nuget-package` is 11357758 bytes, and the package has 20 licence files. Nothing was released, and the package has
+not been tried in the app.
 
 **What was found on the way:**
 
@@ -138,6 +148,9 @@ Measured in the run of 2026-12-16 ([49791515230](https://github.com/Hendrik-W-Ha
 | mac-arm64 | 83.84 -> 56.84, exit 1 | 65.18 -> 60.18 | 83.84 -> 83.84, exit 0 | 65.18 -> 65.18 |
 | linux-x64 | 84.06 -> 57.06, exit 1 | 65.40 -> 60.40 | 84.06 -> 84.06, exit 0 | 65.40 -> 65.40 |
 
+The trial build of `162.0.8230.1` (run 52426292563) gave the same widths and exit codes on all three targets, against
+stock `chromium/8230`.
+
 The stock binaries lose 27 pt of the Tc object's width and 5 pt of the Tw object's (at 12 pt), which is what the app
 measured; ours keep both.
 
@@ -156,7 +169,8 @@ check afterwards.
 **The export comparison** lists the exported functions of our and the stock binary with the llvm tools on `ubuntu-24.04`
 and requires the same set per target, with `FPDF_InitLibrary` and `FPDFPage_GenerateContent` present. Counts (run
 49791515230): win-x64 471, linux-x64 646, mac-arm64 843, ours and stock the same set. On `chromium/8230` the public
-headers have one new function, `FPDF_SetEntropySource`, and none removed or changed. The release run's `Exports` job
+headers have one new function, `FPDF_SetEntropySource`, and none removed or changed; the counts there (run 52426292563)
+are win-x64 472, linux-x64 647 and mac-arm64 626, again the same set as stock. The release run's `Exports` job
 passed for all three targets.
 
 **The file version** of `pdfium.dll` is read from the Windows build: ours `161.0.8206.1`, stock `161.0.8206.0`.
@@ -313,7 +327,8 @@ Each run's URL, times and results go into the run's notes; a new release replace
 
 The app took the package on 2026-12-29 (app epic 035). For a later version, follow the app's `installer/README.md`: the
 `.nupkg` in `nuget/`, the version in `OpenPdfStudio.Core.csproj`, `ExpectedPdfiumVersion`, the licence texts and
-`THIRD-PARTY-NOTICES.md`. For 8230 the licence texts change because of Rust (see "Build in GitHub Actions").
+`THIRD-PARTY-NOTICES.md`. For 8230 the package's `licenses/` has `rust-library.html` and no longer `libpng.txt`
+(see "Build in GitHub Actions", **Rust**).
 
 The hand-over written for app epic 035, kept as a record:
 
