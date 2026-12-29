@@ -4,7 +4,8 @@ Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. U
 baseline on `chromium/8206`. Updated on 2026-12-12 for app epic 036 ("How the app gets PDFium today"). Updated on
 2026-12-16 with the build in this repository, the checks, the release `openpdfstudio/161.0.8206.1` and the package
 `OpenPdfStudio.PDFium` (fork epic E2). Updated on 2026-12-29 with the baseline and the build changes for
-`chromium/8230`; run numbers, sizes and times below are from the 8206 release unless they say otherwise.
+`chromium/8230` and the release `openpdfstudio/162.0.8230.1`; run numbers, sizes and times below are from the
+8206 release unless they say otherwise.
 
 ## How the app gets PDFium today
 
@@ -69,8 +70,8 @@ repository; if the branch moves during the run, the builds fail with "moved duri
 archive names the commit.
 
 **How a run is started.** `workflow_dispatch` only offers workflows that are on the GitHub default branch, so the
-default branch is the branch being built: since 2026-12-14 `openpdfstudio/8206` (D1), and `openpdfstudio/8230` once it
-is pushed and made the default (old branches stay on `origin` unchanged). Runs are started with `gh workflow run` and
+default branch is the branch being built: `openpdfstudio/8206` from 2026-12-14 (D1), and `openpdfstudio/8230`
+since 2026-12-29 (old branches stay on `origin` unchanged). Runs are started with `gh workflow run` and
 watched with `gh run watch`; `--log-failed` shows a failure:
 
 ```bash
@@ -94,6 +95,7 @@ the next one of the same branch ends in `.2`.
 | `build-all.yml` (run 49791515230) | 13.3 min | 6.8 min | 7.0 min | 14.4 min |
 | release run (run 49837351335) | 12.8 min | 5.4 min | 5.8 min | 15 min |
 | trial of `162.0.8230.1`, 2026-12-29 (run 52426292563) | 7 min 11 s | 6 min 11 s | 3 min 21 s | |
+| release of `162.0.8230.1`, 2026-12-29 (run 52549240622) | 10 min 21 s | 4 min 30 s | 4 min 28 s | |
 | bblanchon, stock build, 2026-12-09 | 14 min 13 s | 8 min 35 s | 7 min 40 s | |
 
 The builds run in parallel, so the whole run is the Windows build plus the checks (in the release run `Exports`
@@ -102,8 +104,8 @@ The builds run in parallel, so the whole run is the Windows build plus the check
 **The trial build of `162.0.8230.1`** (2026-12-29, `release=false`, commit `fed7e5597`, run
 [52426292563](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/52426292563)) passed on all three targets. The
 first attempt found no macOS arm64 runner for the Tc/Tw check; a rerun of the failed jobs passed. The artifact
-`nuget-package` is 11357758 bytes, and the package has 20 licence files. Nothing was released, and the package has
-not been tried in the app.
+`nuget-package` is 11357758 bytes, and the package has 20 licence files. The release run came next ("Release and
+package").
 
 **What was found on the way:**
 
@@ -244,7 +246,29 @@ none failing; the four more are the patch's own tests. With the patch's tests bu
 
 ## Release and package
 
-**The release** is `openpdfstudio/161.0.8206.1`, "PDFium 161.0.8206.1 (Open PDF Studio)", at
+**The newest release** is `openpdfstudio/162.0.8230.1`, "PDFium 162.0.8230.1 (Open PDF Studio)", at
+`https://github.com/Hendrik-W-Hansen/pdfium/releases/tag/openpdfstudio/162.0.8230.1`, published
+2026-12-29T15:48:42Z by the run
+[52549240622](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/52549240622) of `build-all.yml`
+(`version=162.0.8230.1`, `release=true`). Its tag is on the commit built, `fd2ffe826` (branch `openpdfstudio/8230`). The
+first attempt found no macOS arm64 runner for the Tc/Tw check, so nothing was published; a rerun of the failed jobs
+passed. All checks ran: Tc/Tw on all three targets (stock exit 1, ours exit 0) and the same exports as stock (472, 647
+and 626). Its assets, downloaded and verified on 2026-12-29:
+
+| Asset | Size in bytes | SHA-256 |
+|---|---|---|
+| `pdfium-win-x64.tgz` | 4169295 | `ab0873f731bf1edee2f90d316ff6c14a929a3660637f63929328f880cfa3c718` |
+| `pdfium-linux-x64.tgz` | 4048322 | `a843d1420fab18a2f5ee35d4a65059c2ecd5ddbff0295c303c53211397ec8ae3` |
+| `pdfium-mac-arm64.tgz` | 3756996 | `8b6e8e8643fb7a173f0035c2ad80702382ed11ad9585b4ee6e404f7857bcd797` |
+| `OpenPdfStudio.PDFium.162.0.8230.1.nupkg` | 11389012 | `a631f5b721078dc72d2abee80c92f4d6c29742039805faac1116640c822390e7` |
+| `SHA256SUMS` | 365 | |
+
+The `pdfium.dll` in it (package and archive) has file version `162.0.8230.1` and SHA-256
+`9aab23737a09e7d06f718be849c8499111226da65890616aea8f1839cec1c5b8`. The package is laid out like the one below, with
+`rust-library.html` in `licenses/` instead of `libpng.txt`. By the owner's ruling of 2026-12-29 it was released without
+being tried in the app first.
+
+**The release before it** is `openpdfstudio/161.0.8206.1`, "PDFium 161.0.8206.1 (Open PDF Studio)", at
 `https://github.com/Hendrik-W-Hansen/pdfium/releases/tag/openpdfstudio/161.0.8206.1`, published
 2026-12-16T16:02:09Z by the run
 [49837351335](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/49837351335) of `build-all.yml`
@@ -273,7 +297,7 @@ gh release download openpdfstudio/161.0.8206.1 -R Hendrik-W-Hansen/pdfium -D <fo
 (cd <folder> && sha256sum -c SHA256SUMS)
 ```
 
-**The package** is `OpenPdfStudio.PDFium` 161.0.8206.1, packed by the `pack` job of `build-all.yml` from
+**The package** of that release is `OpenPdfStudio.PDFium` 161.0.8206.1, packed by the `pack` job of `build-all.yml` from
 `openpdfstudio/package/OpenPdfStudio.PDFium.nuspec` (the job fails on any `nuget pack` warning, and on a missing
 required entry or licence file). Its layout (29 entries in the run without mac-arm64, 30 in the release):
 

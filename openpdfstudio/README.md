@@ -35,12 +35,11 @@ repository can be checked out by the build without a token.
 ## Branches
 
 - `openpdfstudio/<build>`: our patches on top of `upstream/chromium/<build>`, one branch per PDFium release we build.
-  The newest is `openpdfstudio/8230` on `chromium/8230` (2026-12-29), not released yet. The app uses
+  The newest is `openpdfstudio/8230` on `chromium/8230` (2026-12-29), released as `162.0.8230.1`. The app uses
   `OpenPdfStudio.PDFium` 161.0.8206.1, built from `openpdfstudio/8206`, until it takes a package of the new branch.
   `openpdfstudio/8100` and `openpdfstudio/8206` are the branches before it; they are kept on `origin` unchanged.
 - The GitHub default branch is the branch being built: `workflow_dispatch` only offers workflows that are on the
-  default branch (see `building.md`). It is `openpdfstudio/8206` until `openpdfstudio/8230` is pushed and made the
-  default.
+  default branch (see `building.md`). It is `openpdfstudio/8230` since 2026-12-29.
 - Old `openpdfstudio/*` branches are kept, and every binary the app shipped is kept in its release
   `openpdfstudio/<version>` (see `building.md`, "Release and package").
 - `main` and `chromium/*` are Google's and only exist as `upstream/...` remote branches (a local `main` may track
