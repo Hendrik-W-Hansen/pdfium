@@ -59,7 +59,7 @@ on:
         description: Release of bblanchon/pdfium-binaries to compare with (chromium/<build>)
         type: string
         required: true
-        default: chromium/8206
+        default: chromium/8230
       version:
         description: Expected file version of our pdfium.dll (empty to skip)
         type: string

@@ -147,7 +147,7 @@ if ! cmp -s DEPS /work/DEPS.synced; then
   cp DEPS /work/DEPS.synced
 fi
 
-gn gen out/Release --args='is_debug=false dcheck_always_on=true pdf_is_standalone=true pdf_enable_v8=false pdf_enable_xfa=false use_remoteexec=false is_component_build=false'
+gn gen out/Release --args='is_debug=false dcheck_always_on=true pdf_is_standalone=true pdf_enable_v8=false pdf_enable_xfa=false use_remoteexec=false is_component_build=false enable_rust=true'
 ninja -C out/Release pdfium_unittests pdfium_embeddertests
 
 args=(--gtest_brief=1)
