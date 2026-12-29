@@ -13,7 +13,7 @@ Read before doing anything:
 - `openpdfstudio/updating.md`: how to move the patches to a new PDFium release and take in fixes.
 - `openpdfstudio/building.md`: how the binary is built, packaged and used by the app.
 
-In the app repository, the plan is in `tasks/roadmap.md` ("Patched PDFium", epic 035) and the reason in
+In the app repository, the plan was in `tasks/roadmap.md` ("Patched PDFium", epic 035, done) and the reason in
 `tasks/032-move-and-resize.md` (D1, D5).
 
 ## Rules

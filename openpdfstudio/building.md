@@ -3,20 +3,18 @@
 Written on 2026-12-10. Updated on 2026-12-10 with the local Docker test build. Updated on 2026-12-12 with the
 baseline on `chromium/8206`. Updated on 2026-12-12 for app epic 036 ("How the app gets PDFium today"). Updated on
 2026-12-16 with the build in this repository, the checks, the release `openpdfstudio/161.0.8206.1` and the package
-`OpenPdfStudio.PDFium` (fork epic E2). App epic 035 takes the package into the app.
+`OpenPdfStudio.PDFium` (fork epic E2). Updated on 2026-12-29 with the baseline and the build changes for
+`chromium/8230`; run numbers, sizes and times below are from the 8206 release unless they say otherwise.
 
 ## How the app gets PDFium today
 
-`OpenPdfStudio.Core.csproj` references `bblanchon.PDFium.Win32`, `.Linux` and `.macOS` 161.0.8206 directly (app
-epic 036), which carry the native binaries built by
-[bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) from `chromium/8206`. The app calls PDFium
-through its own bindings (`[LibraryImport]` in `OpenPdfStudio.Core/Pdfium/Native/`); `PDFiumCore` is gone. NuGet
-copies `runtimes/win-x64/native/pdfium.dll` into the build and publish output; the installer and the MSIX take it
-from there. Two app tests check the binary: `Every_binding_is_exported` (each binding is exported by the loaded
-`pdfium.dll`) and `Loaded_pdfium_is_the_expected_build` (its file version is `161.0.8206.0`, `ExpectedPdfiumVersion` in
+`OpenPdfStudio.Core.csproj` references our package `OpenPdfStudio.PDFium` 161.0.8206.1 (since 2026-12-29, app epic 035),
+which is committed in the app's `nuget/` folder. The app calls PDFium through its own bindings (`[LibraryImport]` in
+`OpenPdfStudio.Core/Pdfium/Native/`); `PDFiumCore` is gone. NuGet copies `runtimes/win-x64/native/pdfium.dll` into the
+build and publish output; the installer and the MSIX take it from there. Two app tests check the binary:
+`Every_binding_is_exported` (each binding is exported by the loaded `pdfium.dll`) and
+`Loaded_pdfium_is_the_expected_build` (its file version is `161.0.8206.1`, `ExpectedPdfiumVersion` in
 `NativeBindingTests`).
-Our package `OpenPdfStudio.PDFium` 161.0.8206.1 (below) replaces the three references in app epic 035
-(`## Use in the app`).
 
 ## Build in GitHub Actions
 
@@ -26,9 +24,9 @@ run on 2026-12-16). The repository is public, so the runners are free, and no se
 **The build files** are in `openpdfstudio/build/`. They are the build scripts of
 [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) (MIT), copied from commit
 `e70c28b09ea0bd74b72f8a2f846d325e5c2c9982` (2026-12-13) with the same relative paths: `steps/00-environment.sh` to
-`09-test.sh`, the build patches for the three targets, `PDFiumConfig.cmake`, `example/`, `.gitattributes`,
-`.gitignore` and his `LICENSE`. Two lines are changed, and `openpdfstudio/build/README.md` says so and how to take
-in his later changes:
+`09-test.sh`, the build patches for the three targets, `PDFiumConfig.cmake`, `example/`, `.gitattributes`, `.gitignore`
+and his `LICENSE`. For `chromium/8230` two of the steps are from a later commit (Rust, below). Two lines are changed,
+and `openpdfstudio/build/README.md` says so and how to take in his later changes:
 
 - `steps/02-checkout.sh`, line 3: the URL of PDFium comes from `PDFium_REPO_URL`, which `build.yml` sets to this
   repository, so `gclient` checks out the branch of the run from GitHub (`DEPS` still fetches the dependencies from
@@ -39,6 +37,13 @@ in his later changes:
 The build patches (shared library, public headers, Windows resources) stay patch files that the build applies; they
 never become commits in PDFium's code, so the patch commit (`patches.md`) is still the only commit in PDFium's own
 files. `enable_v8` is false: no V8 and no XFA, as in the stock package.
+
+**Rust.** From `chromium/8230` on, PDFium only builds with Rust (`enable_rust=true`, set in `steps/05-configure.sh` and
+in `test.sh`); `gclient` fetches the toolchain. libpng is gone, and PNG images are read by a Rust library. The licence
+files of the package change with it: `libpng.txt` goes, `rust-library.html` (the Rust standard library, 2.6 MB) comes.
+The Rust libraries that are linked in with the PNG reader (`png`, `flate2`, `miniz_oxide`, `fdeflate`, `crc32fast`,
+`simd-adler32`, `bitflags`, `cxx` and a few more; Apache-2.0, one MIT, one Zlib) get no licence file from pdfium-binaries' script
+(checked 2026-12-29). Their texts are in `third_party/rust/chromium_crates_io/vendor/`. Open: whether we add them.
 
 **The workflows** are in `.github/workflows/`:
 
@@ -61,21 +66,21 @@ repository; if the branch moves during the run, the builds fail with "moved duri
 archive names the commit.
 
 **How a run is started.** `workflow_dispatch` only offers workflows that are on the GitHub default branch, so the
-default branch is the branch being built: since 2026-12-14 `openpdfstudio/8206` (D1; `openpdfstudio/8100` stays on
-`origin` unchanged). Runs are started with `gh workflow run` and watched with `gh run watch`; `--log-failed` shows a
-failure:
+default branch is the branch being built: since 2026-12-14 `openpdfstudio/8206` (D1), and `openpdfstudio/8230` once it
+is pushed and made the default (old branches stay on `origin` unchanged). Runs are started with `gh workflow run` and
+watched with `gh run watch`; `--log-failed` shows a failure:
 
 ```bash
-gh workflow run build-one.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f version=161.0.8206.1 -f target_os=linux -f target_cpu=x64
-gh workflow run build-all.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f version=161.0.8206.1 -f release=false
-gh workflow run build-all.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f version=161.0.8206.1 -f release=true
+gh workflow run build-one.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8230 -f version=162.0.8230.1 -f target_os=linux -f target_cpu=x64
+gh workflow run build-all.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8230 -f version=162.0.8230.1 -f release=false
+gh workflow run build-all.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8230 -f version=162.0.8230.1 -f release=true
 gh run watch <id> -R Hendrik-W-Hansen/pdfium --exit-status
 gh run view <id> -R Hendrik-W-Hansen/pdfium --log-failed
 ```
 
 The first is a trial build of one target, the second builds, checks and packs without a release (the package is the
-run's artifact `nuget-package`), the third also publishes the release. The version `161.0.8206.1` was already
-released (below), so the next run of this branch takes `161.0.8206.2`.
+run's artifact `nuget-package`), the third also publishes the release. A version that is released already is refused, so
+the next one of the same branch ends in `.2`.
 
 **Times measured** on 2026-12-16 (job durations in minutes as in the run records; the runs are
 `https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/<id>`):
@@ -148,10 +153,11 @@ run [49881149370](https://github.com/Hendrik-W-Hansen/pdfium/actions/runs/498811
 full check (leave `skip_mac_tc_tw` at its default false) when a macOS arm64 runner is available, or the same separate
 check afterwards.
 
-**The export comparison** lists the exported functions of our and the stock binary with the llvm tools on
-`ubuntu-24.04` and requires the same set per target, with `FPDF_InitLibrary` and `FPDFPage_GenerateContent` present.
-Counts (run 49791515230): win-x64 471, linux-x64 646, mac-arm64 843, ours and stock the same set. The release run's
-`Exports` job passed for all three targets.
+**The export comparison** lists the exported functions of our and the stock binary with the llvm tools on `ubuntu-24.04`
+and requires the same set per target, with `FPDF_InitLibrary` and `FPDFPage_GenerateContent` present. Counts (run
+49791515230): win-x64 471, linux-x64 646, mac-arm64 843, ours and stock the same set. On `chromium/8230` the public
+headers have one new function, `FPDF_SetEntropySource`, and none removed or changed. The release run's `Exports` job
+passed for all three targets.
 
 **The file version** of `pdfium.dll` is read from the Windows build: ours `161.0.8206.1`, stock `161.0.8206.0`.
 Opened on a downloaded artifact, it also shows `FileDescription` `PDFium (compiled by
@@ -164,7 +170,7 @@ was skipped (run [49794248099](https://github.com/Hendrik-W-Hansen/pdfium/action
 **`check.yml` can be started on its own** on another run's artifacts, for example:
 
 ```bash
-gh workflow run check.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8206 -f artifact_run_id=<run id> -f targets=linux-x64 -f stock_tag=chromium/8206
+gh workflow run check.yml -R Hendrik-W-Hansen/pdfium --ref openpdfstudio/8230 -f artifact_run_id=<run id> -f targets=linux-x64 -f stock_tag=chromium/8230
 ```
 
 and with `-f stock_only=true` it checks the stock binaries alone, which shows the Tc/Tw check failing on them (run
@@ -181,7 +187,7 @@ volume `pdfium-build` (at `/work`) and binds the repository at `/src`. What gets
 the committed state plus uncommitted and untracked changes (a patch of them is applied on a checkout in the volume).
 `testing/corpus` is not fetched (`checkout_testing_corpus` is false in `/work/.gclient`); neither binary needs it.
 The gn args are `is_debug=false dcheck_always_on=true pdf_is_standalone=true pdf_enable_v8=false pdf_enable_xfa=false
-use_remoteexec=false is_component_build=false`.
+use_remoteexec=false is_component_build=false enable_rust=true`.
 
 Run from Git Bash in the repository root:
 
@@ -198,7 +204,7 @@ the `[  FAILED  ]` lines of each binary.
 - When `DEPS` differs from the one last synced in the volume (`/work/DEPS.synced`), as after a move to another
   release, the script prints `test.sh: DEPS changed, syncing and building from a clean out/Release`, removes
   `out/Release`, runs `gclient sync` and builds everything again. The move from 8100 to 8206 took 11 minutes (00:43
-  to 00:54, 2026-12-12).
+  to 00:54, 2026-12-12). For 8230 the build and both test runs took 2 minutes, without the sync (2026-12-29).
 - The volume `pdfium-build` takes 8.5 GB. To start over: `docker volume rm pdfium-build`.
 - The format mode needs one completed test run first. It uses `buildtools/linux64-format/clang-format` of the checkout
   (version 23.0.0git) and runs `git-clang-format --force ... HEAD -- <files>`, so it formats only the lines changed
@@ -215,6 +221,12 @@ the `[  FAILED  ]` lines of each binary.
 `upstream/chromium/8206` at `9469fd74d`; the commits on top hold only fork files): `pdfium_unittests` 1266 tests
 passed, `pdfium_embeddertests` 911 tests passed. Failing tests: None. `CPDFPageContentGeneratorTest` has 14 tests and
 `FPDFSaveWithFontSubsetEmbedderTest` 4 on this branch.
+
+`chromium/8230`: run on 2026-12-29 on commit `efcf7cc73` of `openpdfstudio/8230` (its PDFium files are those of
+`upstream/chromium/8230` at `2be387ab2`), with `enable_rust=true` added to `test.sh`: `pdfium_unittests` 1298 tests
+passed, `pdfium_embeddertests` 914 tests passed. Failing tests: None. With the patch (`d59dd779e`): 1302 and 914 passed,
+none failing; the four more are the patch's own tests. With the patch's tests but Google's generator, 14 unit tests and
+2 embedder tests fail, all from the patch commit (`patches.md`, "Tests").
 
 ## Release and package
 
@@ -276,30 +288,34 @@ package-layout risk).
 
 ## The next build
 
-**A fix on the same branch.** On a branch that gets no cherry-picks from Google (such as `chromium/8206`; see
+**A fix on the same branch.** On a branch that gets no cherry-picks from Google (such as `chromium/8230`; see
 `updating.md`, "Take in a fix on the same release"), a fix to our patch is a new commit on `openpdfstudio/<build>`,
 pushed normally (`git push origin openpdfstudio/<build>`), never an amend, rebase or force push. A branch that does get
 cherry-picks is rebased and force-pushed as `updating.md` says; that rewrites the commits of earlier releases, which
 their tags keep. Either way every release's archives and package are kept for good and its tag keeps the commit it was
 built from, so the binary of any app version can be fetched again; `build-all.yml` builds only the tip of a branch, so
 an older release is fetched from its release, not rebuilt. Then run `build-all.yml` without `release` and check its
-package, and run it with the next free version (`161.0.8206.2`; `resolve` refuses a tag that exists) and
+package, and run it with the next free version (for example `162.0.8230.2`; `resolve` refuses a tag that exists) and
 `release=true`; the app then moves to that version. Leave `skip_mac_tc_tw` at false when a macOS arm64 runner is
 available, so that the mac-arm64 binary is checked too.
 
-**A new branch.** After `updating.md`, "Move to a new PDFium release": push `openpdfstudio/<build>`, make it the
-default branch (`gh repo edit Hendrik-W-Hansen/pdfium --default-branch openpdfstudio/<build>`, D1), compare
-pdfium-binaries since the commit recorded in `openpdfstudio/build/README.md` and take in what the three targets need,
-then build version `<major>.0.<build>.1`, where `<major>` is the first number of bblanchon's release name for
-`chromium/<build>` (`gh release view chromium/<build> -R bblanchon/pdfium-binaries --json name`, for example
-"PDFium 161.0.8206.0"). If bblanchon has no release of that build, `resolve` and the checks cannot compare: pick a
-build he released, or ask the owner. If "Apply patches" fails, take in his newer patches first.
+**A new branch.** After `updating.md`, "Move to a new PDFium release": push `openpdfstudio/<build>`, make it the default
+branch (`gh repo edit Hendrik-W-Hansen/pdfium --default-branch openpdfstudio/<build>`, D1), compare pdfium-binaries
+since the commit recorded in `openpdfstudio/build/README.md` and take in what the three targets need, then build version
+`<major>.0.<build>.1`, where `<major>` is the first number of bblanchon's release name for `chromium/<build>` (`gh
+release view chromium/<build> -R bblanchon/pdfium-binaries --json name`, for example "PDFium 162.0.8230.0", so our first
+version of this branch is `162.0.8230.1`). If bblanchon has no release of that build, `resolve` and the checks cannot
+compare: pick a build he released, or ask the owner. If "Apply patches" fails, take in his newer patches first.
 
 Each run's URL, times and results go into the run's notes; a new release replaces nothing, old releases stay.
 
-## Use in the app (hand-over to app epic 035)
+## Use in the app
 
-Written for app epic 035, which takes our package into the app:
+The app took the package on 2026-12-29 (app epic 035). For a later version, follow the app's `installer/README.md`: the
+`.nupkg` in `nuget/`, the version in `OpenPdfStudio.Core.csproj`, `ExpectedPdfiumVersion`, the licence texts and
+`THIRD-PARTY-NOTICES.md`. For 8230 the licence texts change because of Rust (see "Build in GitHub Actions").
+
+The hand-over written for app epic 035, kept as a record:
 
 - Get `OpenPdfStudio.PDFium.161.0.8206.1.nupkg` from the release (command above) and verify it with `SHA256SUMS`. It
   goes into the app's local feed folder, named in a new `nuget.config` of the app, and is committed there (epic D3;
@@ -320,4 +336,3 @@ Written for app epic 035, which takes our package into the app:
   `THIRD-PARTY-NOTICES.md` (a modified PDFium built from this repository; the licence texts are in the package's
   `licenses/` and in each archive), the installer inventory, and checking `bin` and the publish output of the app and
   both test projects.
-- For a later version, the same steps with the new version number.
